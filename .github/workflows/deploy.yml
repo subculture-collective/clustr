@@ -43,6 +43,25 @@ jobs:
           # The tailnet resolver is a LAN address this runner cannot reach;
           # keep the runner's own DNS so image and package pulls resolve.
           args: --accept-dns=false
+      - name: Stop accepting subnet routes
+        # The Tailscale action always passes --accept-routes, and tailscale up refuses a second
+        # --accept-routes flag, so it is turned off after the join. Accepting Almaz's 10.0.0.0/24
+        # captured hosted runners' DNS server (10.0.0.2), so container builds and runs lost DNS
+        # (2026-12-01 to 12-04). Deploys reach hosts by tailnet address. The action's retry loop
+        # exits 0 even when every join fails, so this step also fails unless the node is running.
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo tailscale set --accept-routes=false
+          sudo tailscale status --json | jq -e '.BackendState == "Running"' > /dev/null
+          private='^(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.'
+          for _ in $(seq 1 10); do
+            if ! ip route show table 52 | grep -E "$private" > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          ip route show table 52 | grep -E "$private" >&2
+          echo "A private subnet route is still accepted." >&2
+          exit 1
       - name: Prepare the deploy key
         env:
           DEPLOY_KEY: ${{ secrets.HOMELAB_DEPLOY_KEY }}
