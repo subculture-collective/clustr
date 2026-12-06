@@ -79,6 +79,12 @@ jobs:
 
       - name: Build and push
         uses: docker/build-push-action@v5
+        env:
+          # Provenance metadata, the build summary and the build record carry the push event
+          # payload, including committer e-mail addresses; keep them out of the log.
+          BUILDX_METADATA_PROVENANCE: disabled
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: ./backend
           file: ./backend/${{ steps.dockerfile.outputs.file }}
@@ -134,6 +140,12 @@ jobs:
 
       - name: Build and push
         uses: docker/build-push-action@v5
+        env:
+          # Provenance metadata, the build summary and the build record carry the push event
+          # payload, including committer e-mail addresses; keep them out of the log.
+          BUILDX_METADATA_PROVENANCE: disabled
+          DOCKER_BUILD_SUMMARY: false
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: ./frontend
           file: ./frontend/Dockerfile
