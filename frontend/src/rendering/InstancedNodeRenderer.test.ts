@@ -457,44 +457,54 @@ describe('InstancedNodeRenderer', () => {
       largeRenderer.dispose();
     });
 
-    it('should update 100k node positions without a catastrophic regression', () => {
-      const largeRenderer = new InstancedNodeRenderer(scene, { maxNodes: 100000 });
-      
-      const nodes: NodeData[] = [];
+    it('should update node positions in roughly linear time', () => {
+      // A fixed time budget fails on a slow or busy CI runner, and coverage
+      // instrumentation slows this code down further. The browser benchmark owns
+      // the performance budget. This test catches a stall, such as an update that
+      // grows quadratically, by comparing 10k and 100k nodes on the same machine.
       const types = ['subreddit', 'user', 'post', 'comment'];
-      
-      for (let i = 0; i < 100000; i++) {
-        nodes.push({
-          id: `node${i}`,
-          type: types[i % 4],
-          x: Math.random() * 1000,
-          y: Math.random() * 1000,
-          z: Math.random() * 1000,
-          size: Math.random() * 3 + 1,
-        });
-      }
+      const timeUpdate = (count: number) => {
+        const sizedRenderer = new InstancedNodeRenderer(scene, { maxNodes: count });
+        const nodes: NodeData[] = [];
+        const newPositions = new Map<string, { x: number; y: number; z: number }>();
+        for (let i = 0; i < count; i++) {
+          nodes.push({
+            id: `node${i}`,
+            type: types[i % 4],
+            x: Math.random() * 1000,
+            y: Math.random() * 1000,
+            z: Math.random() * 1000,
+            size: Math.random() * 3 + 1,
+          });
+          newPositions.set(`node${i}`, {
+            x: Math.random() * 1000,
+            y: Math.random() * 1000,
+            z: Math.random() * 1000,
+          });
+        }
+        sizedRenderer.setNodeData(nodes);
 
-      largeRenderer.setNodeData(nodes);
+        const start = performance.now();
+        sizedRenderer.updatePositions(newPositions);
+        const duration = performance.now() - start;
 
-      // Update all positions
-      const newPositions = new Map<string, { x: number; y: number; z: number }>();
-      for (let i = 0; i < 100000; i++) {
-        newPositions.set(`node${i}`, {
-          x: Math.random() * 1000,
-          y: Math.random() * 1000,
-          z: Math.random() * 1000,
-        });
-      }
+        sizedRenderer.dispose();
+        return duration;
+      };
 
-      const start = performance.now();
-      largeRenderer.updatePositions(newPositions);
-      const duration = performance.now() - start;
+      // The fastest of several runs, so that one garbage collection pause or a
+      // busy runner does not decide the result.
+      const fastest = (count: number, runs: number) =>
+        Math.min(...Array.from({ length: runs }, () => timeUpdate(count)));
 
-      // Coverage instrumentation makes this unsuitable as a precise benchmark. The
-      // browser benchmark owns the strict performance budget; this catches stalls.
-      expect(duration).toBeLessThan(1000);
-      
-      largeRenderer.dispose();
+      timeUpdate(10_000); // warm up the JIT before measuring
+      const small = fastest(10_000, 3);
+      const large = fastest(100_000, 2);
+
+      // Ten times the nodes takes 15 to 20 times as long with the current
+      // n log n update. A quadratic update pushes the ratio toward 100 (an
+      // indexOf call per node measured 56).
+      expect(large / small).toBeLessThan(50);
     });
   });
 });
