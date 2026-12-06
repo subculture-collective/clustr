@@ -24,6 +24,10 @@ FROM debian:bookworm-slim
 
 WORKDIR /app
 
+# CI passes a new value per build (the commit SHA, or the run ID for scheduled
+# scans), so the package step below runs again instead of reusing a layer
+# from a self-hosted runner's shared build cache.
+ARG CACHE_BUST
 # Install PostgreSQL client and jq for JSON validation
 RUN apt-get update && \
     apt-get install -y curl gnupg2 jq apt libapt-pkg6.0 && \

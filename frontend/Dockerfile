@@ -16,6 +16,10 @@ RUN npm run build
 
 # Serve stage
 FROM nginx:1.31.8-alpine@sha256:713fc2ebfd92e8217db451477182ee91944b123d2b1ee9fd5a8c6e91ca6c3a11
+# CI passes a new value per build (the commit SHA, or the run ID for scheduled
+# scans), so the package step below runs again instead of reusing a layer
+# from a self-hosted runner's shared build cache.
+ARG CACHE_BUST
 # Require fixes even when a prior upgrade layer exists in the build cache.
 RUN apk upgrade --no-cache && \
     apk add --no-cache 'libexpat>=2.9.0-r0' 'libx11>=1.8.14-r0'
