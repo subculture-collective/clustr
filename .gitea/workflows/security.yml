@@ -96,6 +96,7 @@ jobs:
           docker build --pull \
             --file "${{ steps.dockerfile.outputs.path }}" \
             --tag "${{ matrix.component }}:scan" \
+            --build-arg "CACHE_BUST=${{ github.run_id }}" \
             "${{ steps.dockerfile.outputs.context }}"
 
       - name: Run Trivy vulnerability scanner

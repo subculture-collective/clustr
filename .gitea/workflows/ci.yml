@@ -385,6 +385,7 @@ jobs:
               --build-arg "VERSION=${{ github.ref_name }}" \
               --build-arg "COMMIT=${{ github.sha }}" \
               --build-arg "BUILD_TIME=$BUILD_TIME" \
+              --build-arg "CACHE_BUST=${{ github.sha }}" \
               ./backend; then
               failed+=("$component build")
             elif [ "$component" = server ] && ! docker run --rm --volume /var/run/docker.sock:/var/run/docker.sock \
@@ -414,6 +415,7 @@ jobs:
           docker build --pull \
             --file ./frontend/Dockerfile \
             --tag "reddit-cluster-frontend:${{ github.sha }}" \
+            --build-arg "CACHE_BUST=${{ github.sha }}" \
             ./frontend
 
       - name: Scan the built image
