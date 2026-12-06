@@ -21,6 +21,10 @@ export default defineConfig({
   
   // Only use JSON reporter for CI, console for local
   reporter: process.env.CI ? 'json' : 'list',
+
+  // On CI, Playwright adds the commit (message, author and committer e-mail addresses)
+  // to the report metadata, and the JSON reporter prints that report in the job log.
+  captureGitInfo: { commit: false, diff: false },
   
   use: {
     baseURL: 'http://localhost:5173',
