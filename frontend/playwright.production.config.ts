@@ -10,6 +10,8 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? [['html'], ['list']] : 'list',
+  // Keep the commit author and committer e-mail addresses out of the report metadata.
+  captureGitInfo: { commit: false, diff: false },
   use: {
     baseURL: productionURL,
     trace: 'on-first-retry',
