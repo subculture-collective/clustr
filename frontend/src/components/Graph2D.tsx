@@ -1,6 +1,7 @@
+import type { GraphNavigation } from '../types/ui';
 import { select, zoom, zoomIdentity, type ZoomBehavior } from 'd3';
 import { prefersReducedMotion } from '../navigation/SpatialNavigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useSpatialWorldClient } from '../contexts/spatialWorld';
 import type { SpatialScene } from '../data/SpatialSceneClient';
 import type { TypeFilters } from '../types/ui';
@@ -24,6 +25,7 @@ type Graph2DProps = {
   focusNodeId?: string;
   showLabels?: boolean;
   selectedId?: string;
+  navigationRef?: React.Ref<GraphNavigation>;
   onInspectNode?: (id: string) => void;
   onNodeSelect?: (id?: string, name?: string) => void;
   communityResult?: {
@@ -59,6 +61,7 @@ export default function Graph2D({
   selectedId,
   onNodeSelect,
   onInspectNode,
+  navigationRef,
 }: Graph2DProps) {
   const client = useSpatialWorldClient();
   const [scene, setScene] = useState<SpatialScene | null>(null);
@@ -149,6 +152,11 @@ export default function Graph2D({
   useEffect(() => {
     if (focusNodeId) travel(focusNodeId);
   }, [focusNodeId, travel]);
+
+  useImperativeHandle(navigationRef, () => ({
+    fit: () => travel(),
+    reset: () => { onNodeSelect?.(undefined); travel(); },
+  }));
 
   // Published coordinates may span hundreds of thousands of world units.
   const unit = Math.max(1, Math.max(viewBox.width, viewBox.height) / 800);

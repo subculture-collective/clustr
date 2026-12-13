@@ -257,7 +257,7 @@ test('zooms the published map and returns to world view', async ({ page }) => {
   await map.hover();
   await page.mouse.wheel(0, -120);
   await expect(layer).not.toHaveAttribute('transform', /scale\(1\)/);
-  await page.getByRole('button', { name: 'World view' }).click();
+  await page.keyboard.press('f');
   await expect(layer).toHaveAttribute('transform', /scale\(1\)/);
   await map.getByRole('button', { name: /Alpha/ }).press('Enter');
   await expect(page.getByRole('complementary', { name: 'Node Inspector Panel' })).toBeVisible();
@@ -287,4 +287,67 @@ test('requests posts at close zoom without changing the selected revision', asyn
     }).toPass({ timeout: 12000 });
   }
   expect([...levels]).toEqual(['medium', 'inspect']);
+});
+
+test('saves communities, toggles labels and returns home without fetching another world', async ({ page }) => {
+  await mockSpatialWorld(page);
+  let requests = 0;
+  page.on('request', request => {
+    if (request.url().includes('/api/graph/overview')) requests++;
+  });
+  await page.goto('/');
+  const graph = page.getByRole('application');
+  await page.getByRole('button', { name: 'Save Alpha' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Saved', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Save Alpha' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Save Beta' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show labels' }).click();
+  await expect(graph).toHaveAttribute('data-visible-label-count', '0');
+  await page.getByRole('button', { name: 'Explore Alpha' }).click();
+  await expect(page.getByLabel('Selected object')).toBeVisible();
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: 'Explore Beta' })).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test('expands one camera volume using its cursor and keeps the first page visible', async ({ page }) => {
+  await mockSpatialWorld(page);
+  const queries: URLSearchParams[] = [];
+  await page.route('**/api/graph/region**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push(params);
+    const more = params.has('cursor');
+    return route.fulfill({ json: {
+      revision_id: 'rev-42', spatial_catalog_id: 'catalog-8',
+      nodes: [{ id: more ? 'subreddit_two' : 'subreddit_one', type: 'subreddit', x: more ? 10 : 0, y: 0, z: 0 }],
+      links: [], next_cursor: more ? undefined : 'p:2',
+    } });
+  });
+  await page.goto('/');
+  const graph = page.getByRole('application');
+  await expect(graph).toHaveAttribute('data-visible-node-count', '4');
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(graph).toHaveAttribute('data-visible-node-count', '1');
+  await page.getByRole('button', { name: 'Load more here' }).click();
+  await expect(graph).toHaveAttribute('data-visible-node-count', '2');
+  expect(queries[1].get('cursor')).toBe('p:2');
+  for (const key of ['x_min','x_max','y_min','y_max','z_min','z_max','revision','lod']) {
+    expect(queries[1].get(key)).toBe(queries[0].get(key));
+  }
+  await expect(page.getByRole('button', { name: 'Load more here' })).toHaveCount(0);
+});
+
+test('mobile directory starts collapsed and leaves the graph reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockSpatialWorld(page);
+  await page.goto('/');
+  const drawer = page.getByRole('complementary', { name: 'Community directory' });
+  await page.getByRole('button', { name: 'Communities', exact: true }).click();
+  await expect(drawer).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse communities' }).click();
+  await expect(drawer).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show labels' }).click();
+  await expect(page.getByRole('application')).toHaveAttribute('data-visible-label-count', '0');
 });

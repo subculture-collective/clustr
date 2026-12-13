@@ -1,3 +1,5 @@
+import type { GraphNavigation } from './types/ui';
+import { Icon } from './components/ExplorerTools';
 import Admin from "./components/Admin";
 import Sidebar from "./components/Sidebar.tsx";
 import Communities from "./components/Communities";
@@ -140,11 +142,8 @@ function App() {
   
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   const [showFieldGuide, setShowFieldGuide] = useState(false);
-  const [showOrientation, setShowOrientation] = useState(() => {
-    try { return localStorage.getItem("clustr-oriented") !== "true"; } catch { return true; }
-  });
-  
   // Ref for search bar to enable focus from keyboard shortcuts
+  const navigationRef = useRef<GraphNavigation>(null);
   const searchInputRef = useRef<SearchBarHandle | null>(null);
   const closeFieldGuide = useCallback(() => setShowFieldGuide(false), []);
   // Stable identities: the graph views bind pointer listeners against these.
@@ -304,9 +303,8 @@ function App() {
       setShowShortcutsHelp(prev => !prev);
     }, []),
     
-    // Note: Fit graph, reset camera, and arrow navigation require graph instance methods
-    // These will be handled by exposing methods from Graph3D/Graph2D components
-    // For now, we'll leave them undefined and implement in a follow-up if needed
+    onFitGraph: !showFieldGuide && !showShortcutsHelp ? () => navigationRef.current?.fit() : undefined,
+    onResetCamera: !showFieldGuide && !showShortcutsHelp ? () => navigationRef.current?.reset() : undefined,
   });
 
   return (
@@ -324,7 +322,7 @@ function App() {
       </div>
 
       <header className="instrument-panel fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between gap-3 border-x-0 border-t-0 px-4 md:h-20 md:px-6">
-        <div className="flex items-center gap-3 font-semibold tracking-tight text-white">
+        <div className="flex items-center gap-2 text-lg font-bold tracking-[.12em] text-white">
           <img src="/brand/clustr/mark.svg" width="36" height="36" alt="" />
           CLUSTR
         </div>
@@ -345,7 +343,7 @@ function App() {
         </div>
       </header>
 
-      <nav aria-label="Primary views" className="instrument-panel fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full p-1.5">
+      <nav aria-label="Primary views" className="atlas-dock instrument-panel fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full p-1.5">
         {([
           ["3d", "Universe"],
           ["2d", "Map"],
@@ -361,7 +359,7 @@ function App() {
             aria-current={viewMode === mode ? "page" : undefined}
             className="instrument-button rounded-full px-3 text-[11px] sm:px-4 sm:text-xs"
           >
-            {label}
+            <Icon name={mode} />{label}
           </button>
         ))}
       </nav>
@@ -454,6 +452,8 @@ function App() {
               )}
             >
               <Graph3D
+                navigationRef={navigationRef}
+                onToggleLabels={() => setShowLabels(value => !value)}
                 advanced={experienceMode === "analyst"}
                 filters={filters}
                 minDegree={minDegree}
@@ -487,6 +487,7 @@ function App() {
               )}
             >
               <Graph2D
+                navigationRef={navigationRef}
                 filters={filters}
                 minDegree={minDegree}
                 maxDegree={maxDegree}
@@ -519,14 +520,6 @@ function App() {
         </>
         )}
       </main>
-
-      {showOrientation && !selectedId && viewMode === "3d" && experienceMode === "explore" && (
-        <aside className="instrument-panel fixed bottom-24 left-3 z-40 max-w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl p-4 xl:bottom-6 xl:left-5" aria-label="Universe orientation">
-          <h2 className="text-sm font-semibold text-white">Explore the community graph</h2>
-          <p className="mt-2 text-sm leading-5 text-[#a5b8b4]">Drag to orbit. Zoom in to reveal subreddits, users and posts. Select an object to see its connections.</p>
-          <div className="mt-4 flex gap-2"><button className="instrument-button rounded-full border-white/15 px-4 text-xs text-white" onClick={() => { setShowOrientation(false); try { localStorage.setItem("clustr-oriented", "true"); } catch { /* ignore */ } }}>Begin exploring</button><button className="instrument-button rounded-full px-3 text-xs" onClick={() => setShowFieldGuide(true)}>How it works</button></div>
-        </aside>
-      )}
 
       {selectedId && !inspecting && experienceMode === "explore" && (viewMode === "3d" || viewMode === "2d") && (
         <aside className="instrument-panel fixed bottom-24 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-4 rounded-full py-2 pl-4 pr-2" aria-label="Selected object">

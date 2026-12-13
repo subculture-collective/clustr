@@ -1,3 +1,4 @@
+import type { GraphNavigation } from '../types/ui';
 import * as d3 from "d3";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -279,6 +280,8 @@ interface Props {
   selectedId?: string;
   onNodeSelect?: (id?: string, name?: string) => void;
   advanced?: boolean;
+  onToggleLabels?: () => void;
+  navigationRef?: React.Ref<GraphNavigation>;
   onInspectNode?: (id: string) => void;
   showLabels?: boolean; // when true, render always-on label sprites for key nodes
   communityResult?: {

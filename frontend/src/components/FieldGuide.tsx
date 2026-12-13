@@ -4,9 +4,10 @@ interface FieldGuideProps { open: boolean; onClose: () => void }
 
 const visualTerms = [
   ['Landmarks', 'Large luminous bodies are stable community territories. Their position is preserved between published worlds so the universe remains learnable.'],
+  ['Directory', 'Sort communities by size or visible routes. Hover or focus a row to trace its routes. Bookmarks stay in this browser and appear in Saved when the community is in the overview.'],
   ['Routes', 'Lines express relationships. Repeated activity and subreddit overlap are stored as weighted routes; authorship, publishing, comments, and replies are projected from each object’s canonical references.'],
-  ['Scale', 'Distance changes meaning. Far away you see community landmarks; zooming streams the camera’s bounded 3D region. Posts appear at inspect scale, and selecting a post or object reveals its labeled comments and relationships.'],
-  ['Color', 'Acid green marks subreddits, cyan marks people, amber marks posts, and rose marks comments. Landmark color may instead identify a community.'],
+  ['Scale', 'Distance changes meaning. Far away you see community landmarks; zooming loads the area around the camera. Choose Load more here to add the next page without moving. Posts appear at inspect scale, and selecting a post or object reveals its labeled comments and relationships.'],
+  ['Color', 'Mint marks subreddits, blue marks people, amber marks posts, and rose marks comments. Landmark color may instead identify a community.'],
 ];
 
 const pipeline = [

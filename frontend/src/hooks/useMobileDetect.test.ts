@@ -173,7 +173,7 @@ describe('getMobileGraphConfig', () => {
     it('returns desktop config for desktop devices', () => {
         const config = getMobileGraphConfig(false, false);
 
-        expect(config.maxRenderNodes).toBe(20000);
+        expect(config.maxRenderNodes).toBe(250000);
         expect(config.maxRenderLinks).toBe(50000);
         expect(config.defaultLODTier).toBe(3); // HIGH
     });

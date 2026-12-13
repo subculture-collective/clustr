@@ -281,27 +281,36 @@ For issues or questions about benchmarks:
 2. Review recent benchmark runs in Actions
 3. Open an issue with benchmark results attached
 
-## Resident WebGL stress test
+## Resident camera stress test
 
-From `frontend`, run the production explorer in Chromium with an explicit
-desktop capacity override.
+Run the production explorer in Chromium from `frontend`. An explicit capacity
+override opts into the stress test. Run timing checks alone.
 
 ```sh
-VITE_MAX_RENDER_NODES=100000 npx playwright test spatial-stress --config=playwright.production.config.ts
+VITE_MAX_RENDER_NODES=100000 CLUSTR_STRESS_FRAMES=360 npx playwright test spatial-stress --config=playwright.production.config.ts
+VITE_MAX_RENDER_NODES=500000 CLUSTR_STRESS_COUNT=500000 CLUSTR_STRESS_FRAMES=360 npx playwright test spatial-stress --config=playwright.production.config.ts
 ```
 
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system browser. The default
-fixture uses deterministic subreddit coordinates. For a catalog replay, set
-`CLUSTR_STRESS_POSITIONS` to a local JSON array of 100,000 objects with unique
-`id`, `type`, `val`, `x`, `y` and `z`. Use at least 4,097 nodes per type so
-every batch uses point sprites. Anonymize IDs and omit labels or content.
-The fixture replaces the bounded overview locally and includes no edges.
-It measures resident navigation, excluding server latency and initial upload.
-
-The test dispatches alternating wheel input, warms up for 15 frames and
-samples 120 more. It checks point submissions, draw calls across the main
-WebGL canvas and a 500 ms idle period after settling. The log includes the
-browser renderer, average FPS and p95 frame interval in milliseconds.
-Set `CLUSTR_ENFORCE_FRAME_BUDGET=1` to gate p95 against 16.67 ms. Run timing
-checks alone and record the GPU. Software rasterization is useful for
-functional checks but cannot establish performance on a hardware GPU.
+- Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system browser.
+- Set `CLUSTR_FULL_DETAIL=1` to turn off adaptive quality and measure WebGL
+  throughout the gesture. On detected software renderers, adaptive mode
+  projects all precomputed centers into a depth-tested bitmap during sustained
+  motion at 16,000 nodes and above. It caps radii at eight pixels and the
+  bitmap at 600,000 pixels. Labels, links and lighting return after settling.
+  Hardware WebGL keeps its point and quad shaders during movement.
+- Set `CLUSTR_STRESS_POSITIONS` to a local JSON array with unique `id`, `type`,
+  `val`, `x`, `y` and `z` for a replay. Use at least 4,097 nodes per type so
+  each batch uses point sprites. Match `CLUSTR_STRESS_COUNT` to the array length
+  (default 100,000). Anonymize IDs and omit content.
+- The default fixture generates deterministic subreddit coordinates.
+  Fixtures replace the bounded overview locally and include no edges. The
+  measurement excludes server latency, initial loading and the settling draw.
+- The test dispatches wheel events for 15 warm-up frames followed by 120
+  measured frames by default. It counts points submitted to WebGL or processed
+  by the software loop, checks the detailed view returns, then watches for
+  unexpected draws over 500 ms. The result includes the browser renderer,
+  frames using the bitmap, WebGL draw counts and p95 intervals in milliseconds.
+  `maxCalls` counts only WebGL calls during motion. Each bitmap frame uses
+  one additional Canvas2D putImageData call.
+- Set `CLUSTR_ENFORCE_FRAME_BUDGET=1` to enforce a strict 16.67 ms p95.
+  Average FPS alone does not imply that every frame meets the budget.
