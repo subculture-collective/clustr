@@ -238,6 +238,9 @@ const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(({ onSelectNode, c
   return (
     <div className={`relative ${className}`} role="search">
       <div className="relative">
+        <svg className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-[#9aaba8]" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+          <circle cx="8" cy="8" r="6" /><path d="m13 13 5 5" />
+        </svg>
         <input
           ref={inputRef}
           type="text"
@@ -246,7 +249,7 @@ const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(({ onSelectNode, c
           onKeyDown={handleKeyDown}
           placeholder="Search nodes in the universe"
           aria-label="Search communities, people, posts, and comments"
-          className="instrument-panel h-12 w-full rounded-full px-5 pr-20 text-sm text-white placeholder:text-[#61706e] md:h-14"
+          className="h-12 w-full rounded-xl border border-white/15 bg-[#101719] pl-11 pr-14 text-sm text-white placeholder:text-[#9aaba8] focus:border-[#b6ff62]"
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={isOpen && results.length > 0}

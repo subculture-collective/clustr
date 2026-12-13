@@ -276,11 +276,11 @@ export class SpatialSceneClient {
     return data;
   }
 
-  public region(bounds: { xMin: number; xMax: number; yMin: number; yMax: number; zMin: number; zMax: number }, signal?: AbortSignal): Promise<SpatialScene> {
+  public region(bounds: { xMin: number; xMax: number; yMin: number; yMax: number; zMin: number; zMax: number }, signal?: AbortSignal, lod: 'medium' | 'inspect' = 'medium'): Promise<SpatialScene> {
     // Camera stops must stay within the region latency/integration budget.
     // Continuations can fill additional pages; the first meaningful local
     // scene is deliberately smaller than the renderer's resident capacity.
-    const p = new URLSearchParams({ x_min: String(bounds.xMin), x_max: String(bounds.xMax), y_min: String(bounds.yMin), y_max: String(bounds.yMax), z_min: String(bounds.zMin), z_max: String(bounds.zMax), lod: 'medium', max_nodes: '1000', max_links: '0' });
+    const p = new URLSearchParams({ x_min: String(bounds.xMin), x_max: String(bounds.xMax), y_min: String(bounds.yMin), y_max: String(bounds.yMax), z_min: String(bounds.zMin), z_max: String(bounds.zMax), lod, max_nodes: '1000', max_links: '0' });
     return this.load(`/graph/region?${p}`, 'region', signal);
   }
 

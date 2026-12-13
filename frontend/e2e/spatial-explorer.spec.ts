@@ -140,6 +140,8 @@ test('uses one published world across Map, Data, Places, and keyboard inspection
   await universe.press('Enter');
   await expect(page.getByRole('complementary', { name: 'Node Inspector Panel' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Alpha' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Graph controls sidebar' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Analyst' })).toHaveAttribute('aria-pressed', 'false');
 
   await page.getByRole('button', { name: 'Map', exact: true }).click();
   await expect(page.getByRole('application', { name: /published community map/i })).toBeVisible();
@@ -242,4 +244,47 @@ test('keeps Catalog filters, results, detail, and sensitive disclosure coordinat
   await expect(page.getByRole('region', { name: 'Catalog results' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Entity detail' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(844);
+});
+
+test('zooms the published map and returns to world view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockSpatialWorld(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  const map = page.getByRole('application', { name: /published community map/i });
+  const layer = map.locator(':scope > g').first();
+  await expect(layer).toHaveAttribute('transform', /scale\(1\)/);
+  await map.hover();
+  await page.mouse.wheel(0, -120);
+  await expect(layer).not.toHaveAttribute('transform', /scale\(1\)/);
+  await page.getByRole('button', { name: 'World view' }).click();
+  await expect(layer).toHaveAttribute('transform', /scale\(1\)/);
+  await map.getByRole('button', { name: /Alpha/ }).press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Node Inspector Panel' })).toBeVisible();
+});
+
+test('requests posts at close zoom without changing the selected revision', async ({ page }) => {
+  await mockSpatialWorld(page);
+  const levels = new Set<string>();
+  await page.route('**/api/graph/region**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const level = query.get('lod');
+    if (query.get('revision') === 'rev-42' && level) levels.add(level);
+    return route.fulfill({ json: {
+      revision_id: 'rev-42', spatial_catalog_id: 'catalog-8', links: [],
+      nodes: [{ id: 'subreddit_one', type: 'subreddit', x: 0, y: 0, z: 0 },
+        ...(level === 'inspect' ? [{ id: 'post_one', type: 'post', x: 10, y: 10, z: 0 }] : [])],
+    } });
+  });
+  await page.goto('/');
+  const graph = page.getByRole('application');
+  await expect(graph).toHaveAttribute('data-visible-node-count', '4');
+  await graph.hover();
+  for (const count of ['1', '2']) {
+    await expect(async () => {
+      await page.mouse.wheel(0, -400);
+      await expect(graph).toHaveAttribute('data-visible-node-count', count, { timeout: 250 });
+    }).toPass({ timeout: 12000 });
+  }
+  expect([...levels]).toEqual(['medium', 'inspect']);
 });

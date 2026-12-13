@@ -37,6 +37,7 @@ export default function Inspector({ selected, onClear, onFocus }: Props) {
     const selection = selectedRef.current;
 
     const fetchNodeDetails = async () => {
+      setNodeDetails(null);
       setLoading(true);
       setError(null);
       
@@ -86,32 +87,14 @@ export default function Inspector({ selected, onClear, onFocus }: Props) {
     };
   }, [selectionID, spatialWorldClient]);
 
-  const hasConnectionsCheck = Boolean(
-    (typeof selected?.degree === "number" && selected.degree > 0) ||
-    (selected?.neighbors && selected.neighbors.length > 0) ||
-    (nodeDetails?.neighbors && nodeDetails.neighbors.length > 0)
-  );
-
-  // Trigger slide-in animation when component mounts/unmounts
   useEffect(() => {
-    if (!selected || (!hasConnectionsCheck && !loading)) {
-      setIsVisible(false);
-    } else {
-      // Delay to ensure CSS transition works
-      const timer = setTimeout(() => setIsVisible(true), 10);
-      return () => clearTimeout(timer);
-    }
-  }, [selected, loading, hasConnectionsCheck]);
+    if (!selectionID) return;
+    const timer = setTimeout(() => setIsVisible(true), 10);
+    return () => clearTimeout(timer);
+  }, [selectionID]);
 
+  // Even an isolated entity or a failed lookup needs a visible way to exit.
   if (!selected) return null;
-
-  // Only show inspector when the selected node has at least one connection or we're loading/have data
-  const hasConnections =
-    (typeof selected.degree === "number" && selected.degree > 0) ||
-    (selected.neighbors && selected.neighbors.length > 0) ||
-    (nodeDetails && nodeDetails.neighbors && nodeDetails.neighbors.length > 0);
-    
-  if (!hasConnections && !loading) return null;
 
   const neighbors = nodeDetails?.neighbors || selected.neighbors || [];
   const displayName = nodeDetails?.name || selected.name || selected.id;
@@ -141,7 +124,7 @@ export default function Inspector({ selected, onClear, onFocus }: Props) {
       >
         {/* Header */}
         <div className="flex justify-between items-center p-4 border-b border-gray-700">
-          <div><span className="sr-only">Node Inspector</span><p className="instrument-label">Attention lock</p><h3 className="mt-1 font-semibold text-lg" id="inspector-heading">{displayName}</h3></div>
+          <div><span className="sr-only">Node Inspector</span><p className="instrument-label">Selected entity</p><h3 className="mt-1 break-all font-semibold text-lg" id="inspector-heading">{displayName}</h3></div>
           <button
             className="text-gray-400 hover:text-white transition-colors px-2 py-1 rounded-sm hover:bg-gray-800"
             onClick={onClear}

@@ -249,6 +249,42 @@ describe('InstancedNodeRenderer', () => {
     });
   });
 
+  it('reuses capacity and never draws or picks a removed tail', () => {
+    const nodes = Array.from({ length: 5 }, (_, i) => ({ id: String(i), type: 'user', x: i * 20 }));
+    renderer.setNodeData(nodes);
+    const mesh = scene.children[0] as THREE.Mesh<THREE.InstancedBufferGeometry>;
+    expect(mesh.geometry.getAttribute('body').itemSize).toBe(4);
+    expect(mesh.geometry.getAttribute('tint').normalized).toBe(true);
+    renderer.setNodeData(nodes.slice(0, 2));
+    expect(scene.children[0]).toBe(mesh);
+    expect(mesh.geometry.instanceCount).toBe(2);
+    expect(renderer.raycast(new THREE.Raycaster(new THREE.Vector3(80, 0, 20), new THREE.Vector3(0, 0, -1)))).toBeNull();
+  });
+
+  it('uses a bounded point draw for a dense field', () => {
+    const dense = new InstancedNodeRenderer(scene);
+    dense.setNodeData(Array.from({ length: 9000 }, (_, i) => ({ id: String(i), type: 'user', x: i })));
+    const points = scene.children[0] as THREE.Points;
+    expect(points.isPoints).toBe(true);
+    expect(points.geometry.drawRange.count).toBe(9000);
+    dense.dispose();
+    expect(scene.children).toHaveLength(0);
+  });
+
+  it('picks across cell boundaries, respects depth and follows size changes', () => {
+    renderer.setNodeData([
+      ...Array.from({ length: 20 }, (_, i) => ({ id: String(i), type: 'user', x: i + 10, y: 20 })),
+      { id: 'back', type: 'user', x: 0 },
+      { id: 'front', type: 'user', x: 7, z: 5, size: 2 },
+    ]);
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, 20), new THREE.Vector3(0, 0, -1));
+    expect(renderer.raycast(ray)).toBe('front');
+    renderer.updateSizes(new Map([['front', 1]]));
+    expect(renderer.raycast(ray)).toBe('back');
+    ray.far = 19;
+    expect(renderer.raycast(ray)).toBeNull();
+  });
+
   describe('raycast', () => {
     beforeEach(() => {
       const nodes: NodeData[] = [

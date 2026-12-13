@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { WebGLRenderer } from 'three';
 import { useMobileDetect } from '../hooks/useMobileDetect';
 
@@ -32,6 +32,7 @@ export default function PerformanceHUD({
     lodLevel = 0,
 }: PerformanceHUDProps) {
     const containerRef = useRef<HTMLDivElement>(null);
+    const [tracking, setTracking] = useState(false);
     const isVisibleRef = useRef<boolean>(false);
     const fpsHistoryRef = useRef<number[]>([]);
     const lastFrameTimeRef = useRef<number>(performance.now());
@@ -60,6 +61,7 @@ export default function PerformanceHUD({
         }
         
         isVisibleRef.current = initialVisibility;
+        setTracking(initialVisibility);
         if (containerRef.current) {
             containerRef.current.style.display = initialVisibility ? 'block' : 'none';
         }
@@ -81,6 +83,7 @@ export default function PerformanceHUD({
             if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'p') {
                 e.preventDefault();
                 isVisibleRef.current = !isVisibleRef.current;
+                setTracking(isVisibleRef.current);
                 
                 if (containerRef.current) {
                     containerRef.current.style.display = isVisibleRef.current
@@ -106,6 +109,7 @@ export default function PerformanceHUD({
 
     // FPS tracking via RAF
     useEffect(() => {
+        if (!tracking) return;
         const trackFPS = () => {
             const now = performance.now();
             const delta = now - lastFrameTimeRef.current;
@@ -131,10 +135,11 @@ export default function PerformanceHUD({
                 cancelAnimationFrame(rafIdRef.current);
             }
         };
-    }, []);
+    }, [tracking]);
 
     // Update HUD display at 1Hz
     useEffect(() => {
+        if (!tracking) return;
         const updateDisplay = () => {
             if (!containerRef.current || !isVisibleRef.current) return;
 
@@ -193,7 +198,7 @@ export default function PerformanceHUD({
                 clearInterval(updateIntervalRef.current);
             }
         };
-    }, [renderer, nodeCount, totalNodeCount, simulationState, lodLevel]);
+    }, [tracking, renderer, nodeCount, totalNodeCount, simulationState, lodLevel]);
 
     return (
         <div
