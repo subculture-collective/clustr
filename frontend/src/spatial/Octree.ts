@@ -373,6 +373,18 @@ export class Octree<T> {
         return results;
     }
 
+    /** Cells store centers. Expand them to include bodies crossing a cell boundary. */
+    public visitRay(ray: THREE.Ray, padding: number, visit: (item: OctreeItem<T>) => void): void {
+        const box = new THREE.Box3();
+        const walk = (node: OctreeNode<T>) => {
+            box.set(node.bounds.min, node.bounds.max).expandByScalar(padding);
+            if (!ray.intersectsBox(box)) return;
+            for (const item of node.items) visit(item);
+            if (node.children) for (const child of node.children) walk(child);
+        };
+        if (this.root) walk(this.root);
+    }
+
     /**
      * Find nearest item to a ray (for raycasting/hover)
      * @param ray The ray to test

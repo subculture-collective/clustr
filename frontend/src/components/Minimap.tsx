@@ -10,7 +10,7 @@
  * - Toggle visibility with keyboard shortcut (M key)
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import type { CommunityResult } from '../utils/communityDetection';
 import { useMobileDetect } from '../hooks/useMobileDetect';
 
@@ -74,7 +74,7 @@ export default function Minimap({
     }, []);
 
     // Calculate bounds of all nodes
-    const calculateBounds = useCallback(() => {
+    const sceneBounds = useMemo(() => {
         if (nodes.length === 0) {
             return { minX: -100, maxX: 100, minY: -100, maxY: 100, minZ: -100, maxZ: 100 };
         }
@@ -105,6 +105,7 @@ export default function Minimap({
 
         return { minX, maxX, minY, maxY, minZ, maxZ };
     }, [nodes]);
+    const calculateBounds = useCallback(() => sceneBounds, [sceneBounds]);
 
     // Convert 3D world coordinates to 2D minimap coordinates
     const worldToMinimap = useCallback((worldX: number, worldY: number, bounds: ReturnType<typeof calculateBounds>) => {

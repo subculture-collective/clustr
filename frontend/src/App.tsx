@@ -36,7 +36,7 @@ function App() {
     return {
       subreddit: true,
       user: true,
-      post: false,
+      post: true,
       comment: false,
     };
   });
@@ -148,7 +148,9 @@ function App() {
   const searchInputRef = useRef<SearchBarHandle | null>(null);
   const closeFieldGuide = useCallback(() => setShowFieldGuide(false), []);
   // Stable identities: the graph views bind pointer listeners against these.
+  const [inspecting, setInspecting] = useState(false);
   const selectNode = useCallback((id?: string, name?: string) => {
+    if (!id) setInspecting(false);
     setFocusNodeId(id);
     setSelectedId(id);
     setSelectedName(id ? name : undefined);
@@ -156,9 +158,10 @@ function App() {
   const inspectNode = useCallback((id: string) => {
     setFocusNodeId(id);
     setSelectedId(id);
-    setExperienceMode("analyst");
+    setInspecting(true);
   }, []);
   const clearSelection = useCallback(() => {
+    setInspecting(false);
     setSelectedId(undefined);
     setFocusNodeId(undefined);
     setSelectedName(undefined);
@@ -320,16 +323,25 @@ function App() {
         {selectionLabel ? `Selected ${selectionLabel}.` : `Showing ${viewMode === "3d" ? "the three dimensional universe" : viewMode}.`}
       </div>
 
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-start justify-between gap-3 p-3 md:p-5">
-        <div className="pointer-events-auto flex items-center gap-3">
-          <div className="instrument-panel flex h-12 items-center rounded-full px-4 md:h-14 md:px-5">
-            <span className="mr-3 signal-dot" aria-hidden="true" />
-            <div><div className="font-semibold tracking-[-.03em] text-white">CLUSTR</div><div className="instrument-label mt-1 hidden sm:block">Community universe</div></div>
-          </div>
+      <header className="instrument-panel fixed inset-x-0 top-0 z-50 flex h-16 items-center justify-between gap-3 border-x-0 border-t-0 px-4 md:h-20 md:px-6">
+        <div className="flex items-center gap-3 font-semibold tracking-tight text-white">
+          <img src="/brand/clustr/mark.svg" width="36" height="36" alt="" />
+          CLUSTR
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
-          <button onClick={() => setShowFieldGuide(true)} className="instrument-panel instrument-button h-12 rounded-full px-4 text-xs text-white md:h-14 md:px-5"><span className="hidden sm:inline">Field guide</span><span className="font-mono">?</span></button>
-          <button type="button" aria-label={experienceMode === "explore" ? "Analyst" : "Explore"} aria-pressed={experienceMode === "analyst"} onClick={() => setExperienceMode(mode => mode === "explore" ? "analyst" : "explore")} className="instrument-panel instrument-button h-12 rounded-full px-4 text-xs text-white md:h-14 md:px-5"><span className="hidden sm:inline">{experienceMode === "explore" ? "Analyst mode" : "Exit analyst"}</span><span className="sm:hidden">{experienceMode === "explore" ? "Data" : "Close"}</span></button>
+        {viewMode !== "admin" && viewMode !== "catalog" && (
+          <div className="absolute inset-x-3 top-[4.5rem] md:static md:mx-4 md:w-full md:max-w-xl">
+            <SearchBar ref={searchInputRef} onSelectNode={(id, name) => {
+              selectNode(id, name);
+              if (viewMode !== "3d" && viewMode !== "2d") setViewMode("3d");
+            }} />
+          </div>
+        )}
+        <div className="flex shrink-0 items-center gap-2">
+          <button aria-label="Field guide" onClick={() => setShowFieldGuide(true)} className="instrument-button rounded-lg px-3 text-xs"><span className="hidden sm:inline">Field guide</span>?</button>
+          <button type="button" aria-label={experienceMode === "explore" ? "Analyst" : "Explore"} aria-pressed={experienceMode === "analyst"} data-active={experienceMode === "analyst"} onClick={() => setExperienceMode(mode => mode === "explore" ? "analyst" : "explore")} className="instrument-button rounded-lg border-white/15 px-3 text-xs">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 5h14M1 11h14"/><path d="M5 2v6m6 0v6" strokeWidth="3"/></svg>
+            {experienceMode === "explore" ? "Analyst" : "Explore"}
+          </button>
         </div>
       </header>
 
@@ -353,22 +365,6 @@ function App() {
           </button>
         ))}
       </nav>
-      
-      {/* Search bar - visible in all views except admin */}
-      {viewMode !== "admin" && viewMode !== "catalog" && (
-        <div className="fixed left-1/2 top-20 z-40 w-full max-w-xl -translate-x-1/2 px-3 md:top-5 md:max-w-md lg:max-w-xl">
-          <SearchBar
-            ref={searchInputRef}
-            onSelectNode={(id, name) => {
-              selectNode(id, name);
-              // Switch to 3D view if not already in a graph view
-              if (viewMode === "dashboard") {
-                setViewMode("3d");
-              }
-            }}
-          />
-        </div>
-      )}
       
       {/* Main content area */}
       <main id="main-content" tabIndex={-1} className="relative z-0 h-full w-full">
@@ -458,6 +454,7 @@ function App() {
               )}
             >
               <Graph3D
+                advanced={experienceMode === "analyst"}
                 filters={filters}
                 minDegree={minDegree}
                 maxDegree={maxDegree}
@@ -501,6 +498,7 @@ function App() {
                 showLabels={showLabels}
                 selectedId={selectedId}
                 onNodeSelect={selectNode}
+                onInspectNode={inspectNode}
                 communityResult={useCommunityColors ? communityResult : null}
                 usePrecomputedLayout={usePrecomputedLayout}
                 initialCamera={camera2dRef}
@@ -513,7 +511,7 @@ function App() {
             useCommunityColors={useCommunityColors}
             communityCount={communityResult?.communities.length}
           />}
-          {experienceMode === "analyst" && <Inspector
+          {selectedId && (inspecting || experienceMode === "analyst") && <Inspector
             selected={selectedId && selectionLabel ? { id: selectedId, name: selectionLabel } : undefined}
             onClear={clearSelection}
             onFocus={selectNode}
@@ -522,20 +520,19 @@ function App() {
         )}
       </main>
 
-      {showOrientation && viewMode === "3d" && experienceMode === "explore" && (
-        <aside className="instrument-panel fixed bottom-24 left-3 z-40 max-w-sm rounded-2xl p-5 md:bottom-6 md:left-5" aria-label="Universe orientation">
-          <p className="instrument-label">Orientation / 001</p>
-          <h2 className="mt-3 text-lg font-semibold tracking-tight text-white">This universe is made from relationships.</h2>
-          <p className="mt-2 text-sm leading-6 text-[#9aaba8]">Large bodies are communities. Routes grow stronger with repeated activity. Travel closer to reveal finer detail.</p>
+      {showOrientation && !selectedId && viewMode === "3d" && experienceMode === "explore" && (
+        <aside className="instrument-panel fixed bottom-24 left-3 z-40 max-w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl p-4 xl:bottom-6 xl:left-5" aria-label="Universe orientation">
+          <h2 className="text-sm font-semibold text-white">Explore the community graph</h2>
+          <p className="mt-2 text-sm leading-5 text-[#a5b8b4]">Drag to orbit. Zoom in to reveal subreddits, users and posts. Select an object to see its connections.</p>
           <div className="mt-4 flex gap-2"><button className="instrument-button rounded-full border-white/15 px-4 text-xs text-white" onClick={() => { setShowOrientation(false); try { localStorage.setItem("clustr-oriented", "true"); } catch { /* ignore */ } }}>Begin exploring</button><button className="instrument-button rounded-full px-3 text-xs" onClick={() => setShowFieldGuide(true)}>How it works</button></div>
         </aside>
       )}
 
-      {selectedId && experienceMode === "explore" && (viewMode === "3d" || viewMode === "2d") && (
+      {selectedId && !inspecting && experienceMode === "explore" && (viewMode === "3d" || viewMode === "2d") && (
         <aside className="instrument-panel fixed bottom-24 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-4 rounded-full py-2 pl-4 pr-2" aria-label="Selected object">
           <span className="signal-dot" aria-hidden="true" />
-          <div className="min-w-0"><p className="instrument-label">Attention lock</p><p className="max-w-48 truncate text-sm font-medium text-white">{selectionLabel}</p></div>
-          <button type="button" className="instrument-button rounded-full px-3 text-[11px] text-white" onClick={() => setExperienceMode("analyst")}>Inspect</button>
+          <div className="min-w-0"><p className="instrument-label">Selected entity</p><p className="max-w-48 truncate text-sm font-medium text-white">{selectionLabel}</p></div>
+          <button type="button" className="instrument-button rounded-full px-3 text-[11px] text-white" onClick={() => setInspecting(true)}>Inspect</button>
           <button type="button" className="instrument-button rounded-full px-3 text-[11px]" aria-label="Clear selection" onClick={clearSelection}>×</button>
         </aside>
       )}

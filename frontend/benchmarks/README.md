@@ -280,3 +280,28 @@ For issues or questions about benchmarks:
 1. Check this README
 2. Review recent benchmark runs in Actions
 3. Open an issue with benchmark results attached
+
+## Resident WebGL stress test
+
+From `frontend`, run the production explorer in Chromium with an explicit
+desktop capacity override.
+
+```sh
+VITE_MAX_RENDER_NODES=100000 npx playwright test spatial-stress --config=playwright.production.config.ts
+```
+
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system browser. The default
+fixture uses deterministic subreddit coordinates. For a catalog replay, set
+`CLUSTR_STRESS_POSITIONS` to a local JSON array of 100,000 objects with unique
+`id`, `type`, `val`, `x`, `y` and `z`. Use at least 4,097 nodes per type so
+every batch uses point sprites. Anonymize IDs and omit labels or content.
+The fixture replaces the bounded overview locally and includes no edges.
+It measures resident navigation, excluding server latency and initial upload.
+
+The test dispatches alternating wheel input, warms up for 15 frames and
+samples 120 more. It checks point submissions, draw calls across the main
+WebGL canvas and a 500 ms idle period after settling. The log includes the
+browser renderer, average FPS and p95 frame interval in milliseconds.
+Set `CLUSTR_ENFORCE_FRAME_BUDGET=1` to gate p95 against 16.67 ms. Run timing
+checks alone and record the GPU. Software rasterization is useful for
+functional checks but cannot establish performance on a hardware GPU.

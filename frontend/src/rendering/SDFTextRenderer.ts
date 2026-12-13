@@ -105,6 +105,8 @@ export class SDFTextRenderer {
   /** Draws every label in one batch; member Text objects only carry layout. */
   private batch: BatchedText;
   private textObjects: Map<string, TextObject> = new Map();
+  private ranked: TextObject[] = [];
+  private projected = new THREE.Vector3();
   private maxLabels: number;
   private fontSize: number;
   private color: string;
@@ -227,6 +229,9 @@ export class SDFTextRenderer {
 
     // Lay out the changed members and repack the batch, then ask for a frame
     // once the glyphs exist.
+    this.ranked = [...this.textObjects.values()].sort(
+      (a, b) => b.priority - a.priority || a.id.localeCompare(b.id)
+    );
     this.batch.visible = this.textObjects.size > 0;
     this.batch.sync(this.onSync);
   }
@@ -267,10 +272,8 @@ export class SDFTextRenderer {
     const shouldShowLabels = !distanceCheck || cameraDistance < maxDistance;
 
     const occupied: Array<{ left: number; right: number; top: number; bottom: number }> = [];
-    const candidates = Array.from(this.textObjects.entries()).sort(
-      ([idA, a], [idB, b]) => b.priority - a.priority || idA.localeCompare(idB)
-    );
-    for (const [id, textObj] of candidates) {
+    for (const textObj of this.ranked) {
+      const id = textObj.id;
       // Check if in label set
       const inLabelSet = labelSet.has(id);
       
@@ -281,9 +284,11 @@ export class SDFTextRenderer {
       // Update visibility
       let shouldBeVisible = inLabelSet && inFrustum && (shouldShowLabels || textObj.alwaysVisible);
       if (shouldBeVisible) {
-        const projected = pos.clone().project(camera);
-        const halfWidth = Math.min(0.18, Math.max(0.025, String(textObj.text.text).length * 0.006));
-        const halfHeight = 0.035;
+        const projected = this.projected.copy(pos).project(camera);
+        const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
+        const height = SDFTextRenderer.BASE_SCREEN_HEIGHT_PX * textObj.text.fontSize / this.fontSize;
+        const halfWidth = (String(textObj.text.text).length * height * .65 + 12) / (this.viewportHeight * aspect);
+        const halfHeight = (height + 8) / this.viewportHeight;
         const box = { left: projected.x - halfWidth, right: projected.x + halfWidth, top: projected.y + halfHeight, bottom: projected.y - halfHeight };
         const collides = !textObj.alwaysVisible && occupied.some(existing =>
           box.left < existing.right && box.right > existing.left && box.bottom < existing.top && box.top > existing.bottom
@@ -363,6 +368,7 @@ export class SDFTextRenderer {
       this.batch.remove(textObj.text);
       textObj.text.dispose();
     }
+    this.ranked = [];
     this.textObjects.clear();
     this.group.remove(this.batch);
     this.batch.dispose();

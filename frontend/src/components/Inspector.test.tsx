@@ -19,19 +19,10 @@ describe('Inspector', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders nothing when selection has no connections and loading completes', async () => {
-    const { container } = render(
-      <Inspector
-        selected={{ id: 'test-1', degree: 0 }}
-        onClear={vi.fn()}
-        onFocus={vi.fn()}
-      />
-    );
-    
-    // After fetch fails with no connections, should hide
-    await waitFor(() => {
-      expect(container.firstChild).toBeNull();
-    });
+  it('keeps the inspector accessible when an isolated node lookup fails', async () => {
+    render(<Inspector selected={{ id: 'test-1', degree: 0 }} onClear={vi.fn()} onFocus={vi.fn()} />);
+    expect(await screen.findByText('API call failed')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
   });
 
   it('renders selected node with degree', async () => {

@@ -1,3 +1,5 @@
+import { select, zoom, zoomIdentity, type ZoomBehavior } from 'd3';
+import { prefersReducedMotion } from '../navigation/SpatialNavigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSpatialWorldClient } from '../contexts/spatialWorld';
 import type { SpatialScene } from '../data/SpatialSceneClient';
@@ -22,6 +24,7 @@ type Graph2DProps = {
   focusNodeId?: string;
   showLabels?: boolean;
   selectedId?: string;
+  onInspectNode?: (id: string) => void;
   onNodeSelect?: (id?: string, name?: string) => void;
   communityResult?: {
     nodeCommunities: Map<string, number>;
@@ -55,6 +58,7 @@ export default function Graph2D({
   showLabels = true,
   selectedId,
   onNodeSelect,
+  onInspectNode,
 }: Graph2DProps) {
   const client = useSpatialWorldClient();
   const [scene, setScene] = useState<SpatialScene | null>(null);
@@ -108,17 +112,46 @@ export default function Graph2D({
     if (!next) return; setActiveLandmark(next.id); landmarkRefs.current.get(next.id)?.focus();
   }, [byID, scene]);
 
-  useEffect(() => {
-    if (!focusNodeId || !scene) return;
-    const node = byID.get(focusNodeId);
-    if (!node) return;
-    const width = Math.max(30, viewBox.width / 3);
-    const height = Math.max(30, viewBox.height / 3);
-    setViewBox({ x: (node.x ?? 0) - width / 2, y: (node.y ?? 0) - height / 2, width, height });
-  // Intentionally frame once for a new focus identity, not for viewBox changes.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusNodeId, scene, byID]);
+  const surface = useRef<SVGSVGElement>(null);
+  const layer = useRef<SVGGElement>(null);
+  const navigation = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
+  // Apply pan and pinch directly to the published projection. React only
+  // owns the scene, selection and overview bounds.
+  useEffect(() => {
+    if (!surface.current || !scene) return;
+    const svg = select(surface.current);
+    const behavior = zoom<SVGSVGElement, unknown>()
+      .extent([[viewBox.x, viewBox.y], [viewBox.x + viewBox.width, viewBox.y + viewBox.height]])
+      .scaleExtent([.6, 32])
+      .clickDistance(5)
+      .on('zoom', event => layer.current?.setAttribute('transform', event.transform.toString()));
+    navigation.current = behavior;
+    svg.call(behavior).call(behavior.transform, zoomIdentity);
+    return () => {
+      svg.interrupt().on('.zoom', null);
+      navigation.current = null;
+    };
+  }, [scene, viewBox]);
+
+  const travel = useCallback((id?: string) => {
+    const behavior = navigation.current;
+    if (!behavior || !surface.current) return;
+    const node = id && byID.get(id);
+    const transform = node ? zoomIdentity
+      .translate(viewBox.x + viewBox.width / 2, viewBox.y + viewBox.height / 2)
+      .scale(3).translate(-(node.x ?? 0), -(node.y ?? 0)) : zoomIdentity;
+    const svg = select(surface.current).interrupt();
+    if (prefersReducedMotion()) svg.call(behavior.transform, transform);
+    else svg.transition().duration(460).call(behavior.transform, transform);
+  }, [byID, viewBox]);
+
+  useEffect(() => {
+    if (focusNodeId) travel(focusNodeId);
+  }, [focusNodeId, travel]);
+
+  // Published coordinates may span hundreds of thousands of world units.
+  const unit = Math.max(1, Math.max(viewBox.width, viewBox.height) / 800);
   if (loading && !scene) return <div className="flex h-full items-center justify-center" role="status">Projecting the published overview…</div>;
 
   return (
@@ -128,21 +161,23 @@ export default function Graph2D({
           className="instrument-button rounded-full px-3 text-[10px]"
           onClick={() => {
             onNodeSelect?.(undefined);
-            if (scene) setViewBox(frameScene(scene));
+            travel();
           }}
         >
           World view
         </button>
-        <span className="px-2 font-mono text-[10px] text-gray-400">Published 2D projection</span>
+        <span className="px-2 font-mono text-[10px] text-gray-400">Communities · {scene?.nodes.length.toLocaleString()}</span>
       </div>
       {error && <div className="absolute left-3 top-48 z-20 rounded-lg bg-red-950/90 px-4 py-3 text-sm text-red-100" role="alert">Unable to load Map: {error}</div>}
       <svg
-        className="h-full w-full touch-pan-x touch-pan-y"
+        ref={surface}
+        className="h-full w-full touch-none cursor-grab active:cursor-grabbing"
         viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
         role="application"
         aria-label="Published community map. Use Tab to move between landmarks and Enter to inspect."
       >
         <defs>{scene?.nodes.filter(node => node.bridge && node.primary_color && node.secondary_color).map(node => <linearGradient key={`gradient-${node.id}`} id={`bridge-${node.id.replace(/[^a-zA-Z0-9_-]/g,'-')}`} x1="0" x2="1"><stop offset="0" stopColor={node.primary_color}/><stop offset="1" stopColor={node.secondary_color}/></linearGradient>)}</defs>
+        <g ref={layer}>
         <g aria-hidden="true">
           {scene?.links.map(link => {
             const source = byID.get(String(link.source));
@@ -153,14 +188,14 @@ export default function Graph2D({
         </g>
         {scene?.nodes.map(node => {
           const selected = selectedId === node.id;
-          const radius = Math.max(2.5, Math.pow(Math.max(1, node.val ?? 1), 0.25)) * Math.max(0.7, nodeRelSize / 5);
+          const radius = Math.max(2.5, Math.pow(Math.max(1, node.val ?? 1), 0.25)) * Math.max(0.7, nodeRelSize / 5) * unit;
           return (
             <g key={node.id} transform={`translate(${node.x ?? 0} ${node.y ?? 0})`}>
               <circle
                 r={radius}
                 fill={node.bridge && node.primary_color && node.secondary_color ? `url(#bridge-${node.id.replace(/[^a-zA-Z0-9_-]/g,'-')})` : (node.primary_color || publishedCommunityColor(node.id))}
                 stroke={selected ? '#ffffff' : '#030506'}
-                strokeWidth={selected ? 2 : 0.8}
+                strokeWidth={unit * (selected ? 2 : 0.8)}
                 ref={element => { if (element) landmarkRefs.current.set(node.id,element); else landmarkRefs.current.delete(node.id); }}
                 tabIndex={activeLandmark === node.id ? 0 : -1}
                 role="button"
@@ -171,6 +206,7 @@ export default function Graph2D({
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
                     onNodeSelect?.(node.id, node.display_name || node.name);
+                    onInspectNode?.(node.id);
                   } else if (event.key.startsWith('Arrow')) {
                     event.preventDefault(); moveSpatialFocus(node.id,event.key);
                   }
@@ -181,10 +217,11 @@ export default function Graph2D({
           );
         })}
         {showLabels && labels.map(node => (
-          <text key={`label-${node.id}`} x={node.x ?? 0} y={(node.y ?? 0) - 7} textAnchor="middle" fill="#eef7f4" stroke="#030506" strokeWidth="1.5" paintOrder="stroke" fontSize={Math.max(4, viewBox.width / 120)} pointerEvents="none">
-            {node.display_name || node.name || node.id}{node.bridge ? ' · BRIDGE' : ''}
+          <text key={`label-${node.id}`} x={node.x ?? 0} y={(node.y ?? 0) - 7 * unit} textAnchor="middle" fill="#eef7f4" stroke="#030506" strokeWidth={1.5 * unit} paintOrder="stroke" fontSize={Math.max(4, viewBox.width / 90)} pointerEvents="none">
+            {(node.display_name || node.name || node.id).split(' · ')[0]}{node.bridge ? ' · BRIDGE' : ''}
           </text>
         ))}
+        </g>
       </svg>
     </div>
   );

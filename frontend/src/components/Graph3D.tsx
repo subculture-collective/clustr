@@ -278,6 +278,7 @@ interface Props {
   focusNodeId?: string;
   selectedId?: string;
   onNodeSelect?: (id?: string, name?: string) => void;
+  advanced?: boolean;
   onInspectNode?: (id: string) => void;
   showLabels?: boolean; // when true, render always-on label sprites for key nodes
   communityResult?: {
