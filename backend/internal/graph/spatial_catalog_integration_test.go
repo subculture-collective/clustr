@@ -11,8 +11,15 @@ import (
 	"github.com/lib/pq"
 )
 
+func catalogTestDSN() string {
+	if dsn := os.Getenv("TEST_CATALOG_DATABASE_URL"); dsn != "" {
+		return dsn
+	}
+	return os.Getenv("TEST_DATABASE_URL")
+}
+
 func TestIntegration_FullSpatialCatalogCoversLabelsLinksAndWarmStarts(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
+	dsn := catalogTestDSN()
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
@@ -195,6 +202,7 @@ ON CONFLICT(source_subreddit_id,target_subreddit_id) DO UPDATE SET overlap_count
 	if err != nil {
 		t.Fatal(err)
 	}
+	catalogIDs = append(catalogIDs, third)
 	var x3, y3, z3 float64
 	if err := database.QueryRowContext(ctx, `SELECT x,y,z,position_provenance FROM spatial_catalog_entities WHERE catalog_id=$1 AND id=$2`, third, fmt.Sprintf("subreddit_%d", subredditA)).Scan(&x3, &y3, &z3, &provenance); err != nil {
 		t.Fatal(err)
@@ -243,7 +251,7 @@ WHERE d.catalog_id=$1 AND d.id=$2`, third, fmt.Sprintf("subreddit_%d", subreddit
 }
 
 func TestIntegration_SpatialCatalogExcludesChildrenOfSubredditAfterWatermark(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
+	dsn := catalogTestDSN()
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}

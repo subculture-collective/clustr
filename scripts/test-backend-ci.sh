@@ -40,5 +40,8 @@ export DATABASE_URL="postgres://clustr_test:test-only-password@${postgres_addres
 export TEST_DATABASE_URL="$DATABASE_URL"
 export MIGRATIONS_DIR="$PWD/migrations"
 go run ./cmd/migrate
+# Catalog builds need a cold start even after other packages publish revisions.
+docker exec "$postgres_container" createdb -U clustr_test -T clustr_test clustr_catalog_test
+export TEST_CATALOG_DATABASE_URL="${TEST_DATABASE_URL/\/clustr_test\?/\/clustr_catalog_test?}"
 # Packages share destructive graph fixtures; serialize them on the owned DB.
 go test -count=1 -p 1 -timeout 10m -v -race -coverprofile=coverage.out ./...
