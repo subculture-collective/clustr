@@ -87,7 +87,7 @@ async function waitForGraphStable(page: Page, timeout: number = 5000, minimumVis
 
 async function expectRenderedGraphPixels(page: Page) {
   await expect.poll(async () => {
-    return page.locator('[role="application"] canvas').evaluate(async (element) => {
+    return page.locator('[role="application"] canvas:not([aria-hidden="true"])').evaluate(async (element) => {
       const canvas = element as HTMLCanvasElement;
       const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
       if (!gl) return 0;

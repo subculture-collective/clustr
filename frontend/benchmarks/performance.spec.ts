@@ -69,7 +69,7 @@ async function getMemoryMetrics(page: Page) {
 }
 
 async function countRenderedGraphPixels(page: Page): Promise<number> {
-  return page.locator('[role="application"] canvas').evaluate(async (element) => {
+  return page.locator('[role="application"] canvas:not([aria-hidden="true"])').evaluate(async (element) => {
     const canvas = element as HTMLCanvasElement;
     const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
     if (!gl) return 0;
