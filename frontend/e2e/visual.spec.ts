@@ -178,23 +178,10 @@ test.describe('Visual Regression Tests', () => {
       await setTheme(page, 'light');
       await mockGraphAPI(page, 'small');
       
-      await page.goto('/');
+      await page.goto('/?view=2d');
+      await expect(page.getByRole('button', { name: 'Map', exact: true })).toHaveAttribute('aria-current', 'page');
       await waitForGraphStable(page, 5000);
-      
-      // Switch to 2D view - look for view mode button
-      const viewModeButton = page.getByRole('button', { name: /2D/i }).first();
-      if (await viewModeButton.isVisible().catch(() => false)) {
-        await viewModeButton.click();
-        await waitForGraphStable(page, 3000);
-      } else {
-        // Try alternate selector
-        await page.evaluate(() => {
-          localStorage.setItem('viewMode', '2d');
-        });
-        await page.reload();
-        await waitForGraphStable(page, 5000);
-      }
-      
+
       await expect(page).toHaveScreenshot('small-light-2d.png', {
         fullPage: false,
       });
@@ -204,16 +191,10 @@ test.describe('Visual Regression Tests', () => {
       await setTheme(page, 'dark');
       await mockGraphAPI(page, 'small');
       
-      await page.goto('/');
-      
-      // Set 2D view mode
-      await page.evaluate(() => {
-        localStorage.setItem('viewMode', '2d');
-      });
-      await page.reload();
-      
+      await page.goto('/?view=2d');
+      await expect(page.getByRole('button', { name: 'Map', exact: true })).toHaveAttribute('aria-current', 'page');
       await waitForGraphStable(page, 5000);
-      
+
       await expect(page).toHaveScreenshot('small-dark-2d.png', {
         fullPage: false,
       });
@@ -288,16 +269,10 @@ test.describe('Visual Regression Tests', () => {
       await setTheme(page, 'light');
       await mockGraphAPI(page, 'small');
       
-      await page.goto('/');
-      
-      // Switch to dashboard view
-      await page.evaluate(() => {
-        localStorage.setItem('viewMode', 'dashboard');
-      });
-      await page.reload();
-      
+      await page.goto('/?view=dashboard');
+      await expect(page.getByRole('button', { name: 'Data', exact: true })).toHaveAttribute('aria-current', 'page');
       await waitForGraphStable(page, 3000);
-      
+
       await expect(page).toHaveScreenshot('small-light-dashboard.png', {
         fullPage: false,
       });
@@ -307,16 +282,10 @@ test.describe('Visual Regression Tests', () => {
       await setTheme(page, 'dark');
       await mockGraphAPI(page, 'small');
       
-      await page.goto('/');
-      
-      // Switch to dashboard view
-      await page.evaluate(() => {
-        localStorage.setItem('viewMode', 'dashboard');
-      });
-      await page.reload();
-      
+      await page.goto('/?view=dashboard');
+      await expect(page.getByRole('button', { name: 'Data', exact: true })).toHaveAttribute('aria-current', 'page');
       await waitForGraphStable(page, 3000);
-      
+
       await expect(page).toHaveScreenshot('small-dark-dashboard.png', {
         fullPage: false,
       });
