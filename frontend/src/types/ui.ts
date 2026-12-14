@@ -49,3 +49,9 @@ export interface UISettings {
   linkOpacity: number;
   nodeRelSize: number;
 }
+
+/** View commands shared by the map and the WebGL camera. */
+export interface GraphNavigation {
+  fit(): void;
+  reset(): void;
+}

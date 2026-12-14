@@ -260,6 +260,7 @@ const SearchBar = forwardRef<SearchBarHandle, SearchBarProps>(({ onSelectNode, c
               : undefined
           }
         />
+        {!query && !isLoading && <kbd aria-hidden="true" className="absolute right-4 top-3 hidden rounded border border-white/20 px-2 text-sm text-white/60 md:block">/</kbd>}
         {isLoading && (
           <div className="absolute right-3 top-1/2 -translate-y-1/2">
             <div className="h-4 w-4 animate-spin rounded-full border border-[#b6ff62]/30 border-t-[#b6ff62]"></div>

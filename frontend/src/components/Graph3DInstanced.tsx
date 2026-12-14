@@ -1,5 +1,8 @@
+import type { GraphNavigation } from '../types/ui';
+import { CommunityDirectory, Icon } from './ExplorerTools';
+import { MotionRaster } from '../rendering/MotionRaster';
 import * as THREE from 'three';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { GraphData } from '../types/graph';
 import {
     InstancedNodeRenderer,
@@ -37,6 +40,7 @@ type Filters = {
 
 interface Props {
     advanced?: boolean;
+    onToggleLabels?: () => void;
     filters: Filters;
     minDegree?: number;
     maxDegree?: number;
@@ -46,6 +50,7 @@ interface Props {
     focusNodeId?: string;
     selectedId?: string;
     onNodeSelect?: (id?: string, name?: string) => void;
+    navigationRef?: React.Ref<GraphNavigation>;
     onInspectNode?: (id: string) => void;
     showLabels?: boolean;
     communityResult?: {
@@ -189,6 +194,9 @@ export default function Graph3DInstanced(props: Props) {
     const containerRef = useRef<HTMLDivElement>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+    const motionRaster = useRef<MotionRaster | null>(null);
+    const adaptive = useRef(true);
+    const attenuation = useRef(sizeAttenuation);
     const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
     const controlsRef = useRef<OrbitControls | null>(null);
     const nodeRendererRef = useRef<InstancedNodeRenderer | null>(null);
@@ -197,7 +205,10 @@ export default function Graph3DInstanced(props: Props) {
     const labelRendererRef = useRef<SDFTextRenderer | null>(null);
     const raycasterRef = useRef<THREE.Raycaster>(new THREE.Raycaster());
     const mouseRef = useRef<THREE.Vector2>(new THREE.Vector2());
-    const hoveredNodeRef = useRef<string | null>(null);
+    const [previewId, setPreviewId] = useState<string | null>(null);
+    const tooltip = useRef<HTMLDivElement>(null);
+    const overviewCache = useRef<SpatialScene | null>(null);
+    const [homeVersion, setHomeVersion] = useState(0);
     const keyboardNodeIndexRef = useRef(0);
     const showLabelsRef = useRef<boolean>(false);
     const loadedFocusRef = useRef<string | null>(null);
@@ -265,7 +276,7 @@ export default function Graph3DInstanced(props: Props) {
             }
             if (cameraRegionRef.current) {
                 cameraRegionRef.current = false;
-                load();
+                restoreOverview();
             }
             return;
         }
@@ -294,6 +305,7 @@ export default function Graph3DInstanced(props: Props) {
         }, controller.signal, lod)
             .then(spatialScene => {
                 if (controller.signal.aborted || !spatialScene.nodes.length) return;
+                setPreviewId(null);
                 setError(null);
                 cameraRegionRef.current = true;
                 setScene(spatialScene);
@@ -357,6 +369,7 @@ export default function Graph3DInstanced(props: Props) {
             const data = { nodes: spatialScene.nodes, links: spatialScene.links };
             lastRegionSignatureRef.current = null;
             cameraRegionRef.current = false;
+            overviewCache.current = spatialScene;
             setScene(spatialScene);
             setGraphData(data);
             setInitialLoadComplete(true);
@@ -378,6 +391,61 @@ export default function Graph3DInstanced(props: Props) {
             regionAbortRef.current?.abort();
         };
     }, [load]);
+
+    function restoreOverview() {
+        const cached = overviewCache.current;
+        if (!cached || cached.revision !== scene?.revision) return void load();
+        regionAbortRef.current?.abort();
+        cameraRegionRef.current = false;
+        lastRegionSignatureRef.current = null;
+        setLoading(false);
+        setError(null);
+        setScene(cached);
+        setGraphData(previous => previous?.nodes === cached.nodes ? previous : { nodes: cached.nodes, links: cached.links });
+    }
+
+    async function loadMore() {
+        if (!scene || loading || !scene.continuation) return;
+        regionAbortRef.current?.abort();
+        const controller = new AbortController();
+        regionAbortRef.current = controller;
+        setLoading(true);
+        try {
+            const next = await sceneClientRef.current.expandRegion(scene, MAX_RENDER_NODES, controller.signal);
+            if (controller.signal.aborted) return;
+            setScene(next);
+            setGraphData({ nodes: next.nodes, links: next.links });
+            setError(null);
+        } catch (err) {
+            if (!controller.signal.aborted && (err as Error).name !== 'AbortError') setError((err as Error).message);
+        } finally {
+            if (regionAbortRef.current === controller) {
+                regionAbortRef.current = null;
+                setLoading(false);
+            }
+        }
+    }
+
+    function home() {
+        cancelAnimationFrame(travelFrame.current);
+        onNodeSelect?.(undefined);
+        setPreviewId(null);
+        loadedFocusRef.current = null;
+        lastFramedRevisionRef.current = null;
+        restoreOverview();
+        setHomeVersion(v => v + 1);
+    }
+
+    function zoom(factor: number) {
+        const camera = cameraRef.current;
+        const controls = controlsRef.current;
+        if (!camera || !controls) return;
+        cancelAnimationFrame(travelFrame.current);
+        camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+        controls.update();
+        invalidate.current();
+        requestRegionRef.current(camera, controls);
+    }
 
     // Approaching a landmark or search result replaces the far overview with
     // its revision-pinned selectable neighborhood. Full-corpus entities do not
@@ -422,7 +490,8 @@ export default function Graph3DInstanced(props: Props) {
 
     const quality = useMemo(() => new AdaptiveLODManager(), []);
     useEffect(() => {
-        if (!enableAdaptiveLOD || lodConfig?.enableAdaptiveLOD === false) quality.reset();
+        adaptive.current = enableAdaptiveLOD && (lodConfig?.enableAdaptiveLOD ?? true);
+        if (!adaptive.current) quality.reset();
         quality.setConfig({
             enableAdaptiveLOD: enableAdaptiveLOD && (lodConfig?.enableAdaptiveLOD ?? true),
             fpsDowngradeThreshold: lodConfig?.fpsDowngradeThreshold ?? 48,
@@ -438,7 +507,7 @@ export default function Graph3DInstanced(props: Props) {
 
         // Create scene
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x030506);
+
         sceneRef.current = scene;
 
         // Create camera
@@ -454,6 +523,7 @@ export default function Graph3DInstanced(props: Props) {
         // Create renderer
         const renderer = new THREE.WebGLRenderer({
             antialias: false,
+            alpha: true,
             powerPreference: 'high-performance',
             // Frames are drawn on demand, so the last frame must stay in the
             // drawing buffer for screenshots, toDataURL and readPixels between
@@ -468,6 +538,12 @@ export default function Graph3DInstanced(props: Props) {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileConfig.pixelRatio));
         container.appendChild(renderer.domElement);
         rendererRef.current = renderer;
+        const gl = renderer.getContext();
+        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+        const software = debug && /swiftshader|llvmpipe|software rasterizer/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+        const raster = software ? new MotionRaster(container) : null;
+        motionRaster.current = raster;
+        let settleTimer = 0;
 
         // Create controls with touch support
         const controls = new OrbitControls(camera, renderer.domElement);
@@ -540,6 +616,7 @@ export default function Graph3DInstanced(props: Props) {
         // Create link renderer with initial opacity
         const linkRenderer = new LinkRenderer(scene, {
             maxLinks: MAX_RENDER_LINKS,
+            color: 0xa1c6dd,
             opacity: linkOpacity,
         });
         linkRendererRef.current = linkRenderer;
@@ -594,11 +671,11 @@ export default function Graph3DInstanced(props: Props) {
             // Adaptive LOD judges sustained camera motion only. A still scene
             // costs nothing however large it is, and a one-off scene update is
             // not interaction, so neither may push the tier up or down.
-            if (movingStreak >= 2) {
+            if (movingStreak >= 2 && (!raster || raster.canvas.hidden)) {
                 const delta = now - lastFrameTimeRef.current;
                 if (delta > 0) lodManager.recordFrame(1000 / delta);
             }
-            if (movingStreak >= 2 || lodManager.isInTransition()) {
+            if ((movingStreak >= 2 && (!raster || raster.canvas.hidden)) || lodManager.isInTransition()) {
                 lodManager.update(now);
             }
             const lodParams = lodManager.getRenderingParams(now);
@@ -651,6 +728,25 @@ export default function Graph3DInstanced(props: Props) {
             fitClipPlanes(camera, camera.position.distanceTo(controls.target));
             camera.updateMatrixWorld();
 
+            // Leave the detailed frame in place on initial load. A short
+            // debounce prevents toggling surfaces between wheel events.
+            if (raster && adaptive.current && cameraMoved && movingStreak >= 2 &&
+                raster.render(camera, container.clientWidth, container.clientHeight, attenuation.current)) {
+                clearTimeout(settleTimer);
+                settleTimer = window.setTimeout(() => {
+                    // Software motion timing must not permanently hide labels at rest.
+                    lodManager.reset();
+                    raster.canvas.hidden = true;
+                    invalidate.current();
+                }, 90);
+                return;
+            }
+            if (raster && !raster.canvas.hidden && !cameraMoved && adaptive.current) return;
+            if (raster && !raster.canvas.hidden) {
+                clearTimeout(settleTimer);
+                raster.canvas.hidden = true;
+            }
+
             // Update label visibility, screen size and billboard orientation.
             // Labels keep a constant size on screen, so distance no longer
             // decides whether they are legible; the top-priority set and the
@@ -685,6 +781,9 @@ export default function Graph3DInstanced(props: Props) {
         // Cleanup
         return () => {
             window.removeEventListener('resize', handleResize);
+            clearTimeout(settleTimer);
+            raster?.canvas.remove();
+            motionRaster.current = null;
             stopTravel();
             lastFramedRevisionRef.current = null;
             invalidate.current = () => {};
@@ -762,6 +861,10 @@ export default function Graph3DInstanced(props: Props) {
             });
         }
 
+        if (!links.length) return {
+            nodes: nodes.length > MAX_RENDER_NODES ? nodes.slice(0, MAX_RENDER_NODES) : nodes,
+            links,
+        };
         const nodeIds = new Set(nodes.map(n => n.id));
         links = links.filter(
             l => nodeIds.has(l.source) && nodeIds.has(l.target),
@@ -802,6 +905,16 @@ export default function Graph3DInstanced(props: Props) {
         return { nodes: [selected, ...baseGraph.nodes], links: [...baseGraph.links, ...pinned] };
     }, [baseGraph, resident, graphData, selectedId]);
 
+    useImperativeHandle(props.navigationRef, () => ({
+        fit() {
+            if (!cameraRef.current || !controlsRef.current) return;
+            cancelAnimationFrame(travelFrame.current);
+            frameCameraOnNodes(cameraRef.current, controlsRef.current, filtered.nodes);
+            invalidate.current();
+        },
+        reset: home,
+    }));
+
     // Frame each published overview once. Persisted worlds can have very
     // different coordinate extents, so a fixed origin-facing camera is not a
     // meaningful default and was a major source of apparently blank scenes.
@@ -818,7 +931,7 @@ export default function Graph3DInstanced(props: Props) {
         controlsRef.current.maxDistance = framed.distance * OVERVIEW_MAX_DISTANCE_FACTOR;
         lastFramedRevisionRef.current = scene.revision;
         invalidate.current();
-    }, [scene, filtered.nodes]);
+    }, [scene, filtered.nodes, homeVersion]);
 
     // Travel to a selected community: frame its whole resident neighbourhood,
     // because the landmark node itself is not part of that scene.
@@ -843,21 +956,26 @@ export default function Graph3DInstanced(props: Props) {
     const rankedLabels = useMemo(() => {
         if (!showLabels) return [];
         
-        const weights = filtered.nodes.map((n) => {
-            const deg = degreeMap.get(n.id) || 0;
-            const val = typeof n.val === 'number' ? n.val : 0;
-            const w = Math.max(val, deg);
-            return { id: n.id, type: n.type, w };
-        });
-        
-        // Prefer semantic navigation entities; limit to top N by weight
-        const preferred = weights.filter((x) =>
-            x.type === 'community' || x.type === 'subreddit' || x.type === 'user'
-        );
-        preferred.sort(
-            (a, b) => b.w - a.w || String(a.id).localeCompare(String(b.id))
-        );
-        
+        // Maintain a bounded leaderboard instead of sorting the entire catalog.
+        const preferred: { id: string; w: number }[] = [];
+        const limit = DEFAULT_LOD_CONFIG.maxLabels;
+        for (const n of filtered.nodes) {
+            if (n.type !== 'community' && n.type !== 'subreddit' && n.type !== 'user') continue;
+            const w = Math.max(n.val ?? 0, degreeMap.get(n.id) ?? 0);
+            if (preferred.length === limit && w < preferred[limit - 1].w) continue;
+            let lo = 0;
+            let hi = preferred.length;
+            while (lo < hi) {
+                const mid = (lo + hi) >>> 1;
+                const other = preferred[mid];
+                if (other.w > w || (other.w === w && other.id.localeCompare(n.id) <= 0)) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo < limit) {
+                preferred.splice(lo, 0, { id: n.id, w });
+                if (preferred.length > limit) preferred.pop();
+            }
+        }
         return preferred;
     }, [showLabels, filtered.nodes, degreeMap]);
 
@@ -887,6 +1005,7 @@ export default function Graph3DInstanced(props: Props) {
         // If there are no filtered nodes, clear the renderer so the scene matches the current state
         if (!filtered.nodes.length) {
             nodeRendererRef.current.setNodeData([]);
+            motionRaster.current?.setData([], nodeRelSize);
             return;
         }
 
@@ -940,8 +1059,9 @@ export default function Graph3DInstanced(props: Props) {
 
         nodeRendererRef.current.setNodeRelSize(nodeRelSize);
         nodeRendererRef.current.setNodeData(nodeData);
+        motionRaster.current?.setData(scene?.revision ? nodeData : [], nodeRelSize);
         invalidate.current();
-    }, [filtered, communityResult, nodeRelSize]);
+    }, [filtered, communityResult, nodeRelSize, scene?.revision]);
 
     // Update labels when label set or filtered data changes
     useEffect(() => {
@@ -1079,9 +1199,40 @@ export default function Graph3DInstanced(props: Props) {
     // Update size attenuation
     useEffect(() => {
         if (!nodeRendererRef.current) return;
+        attenuation.current = sizeAttenuation;
         nodeRendererRef.current.setSizeAttenuation(sizeAttenuation);
         invalidate.current();
     }, [sizeAttenuation]);
+
+    // A transient overlay touches only the hovered node's incident routes.
+    useEffect(() => {
+        const world = sceneRef.current;
+        const renderer = nodeRendererRef.current;
+        if (!world || !renderer) return;
+        const id = previewId ?? selectedId;
+        const center = id ? renderer.getNodePosition(id) : null;
+        renderer.highlight(center);
+        invalidate.current();
+        if (!center || !filtered.links.length) return;
+        const coordinates: number[] = [];
+        for (const { source, target } of filtered.links) {
+            const other = source === id ? target : target === id ? source : null;
+            if (!other) continue;
+            const end = renderer.getNodePosition(other);
+            if (end) coordinates.push(center.x, center.y, center.z, end.x, end.y, end.z);
+        }
+        if (!coordinates.length) return;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(coordinates, 3));
+        const material = new THREE.LineBasicMaterial({ color: 0xc8ff8d, transparent: true, opacity: .85, depthWrite: false });
+        const routes = new THREE.LineSegments(geometry, material);
+        world.add(routes);
+        return () => {
+            world.remove(routes);
+            geometry.dispose();
+            material.dispose();
+        };
+    }, [previewId, selectedId, filtered]);
 
     // Handle mouse interactions
     useEffect(() => {
@@ -1107,11 +1258,17 @@ export default function Graph3DInstanced(props: Props) {
             return nodeRenderer.raycast(raycaster);
         };
 
+        const clearHover = () => {
+            cancelAnimationFrame(pending);
+            if (tooltip.current) tooltip.current.hidden = true;
+            setPreviewId(null);
+            container.style.cursor = '';
+        };
         let down: PointerEvent | undefined;
         let pending = 0;
         const handlePointerDown = (event: PointerEvent) => {
+            clearHover();
             down = event;
-            cancelAnimationFrame(pending);
         };
         const handlePointerMove = (event: PointerEvent) => {
             if (event.buttons) return;
@@ -1121,20 +1278,15 @@ export default function Graph3DInstanced(props: Props) {
         const hover = (event: PointerEvent) => {
             const nodeId = pickNode(event);
 
-            if (nodeId !== hoveredNodeRef.current) {
-                hoveredNodeRef.current = nodeId;
-                container.style.cursor = nodeId ? 'pointer' : 'default';
-
-                // Could trigger tooltip here
-                if (nodeId) {
-                    const node = resident.get(nodeId) ?? filtered.nodes.find(n => n.id === nodeId);
-                    if (node) {
-                        container.title = node.name || node.id;
-                    }
-                } else {
-                    container.title = '';
-                }
-            }
+            const tip = tooltip.current;
+            const node = nodeId && resident.get(nodeId);
+            if (!node || !tip) return clearHover();
+            setPreviewId(node.id);
+            container.style.cursor = 'pointer';
+            tip.textContent = node.display_name || node.name || node.id;
+            tip.hidden = false;
+            tip.style.left = Math.min(event.clientX + 14, window.innerWidth - tip.offsetWidth - 12) + 'px';
+            tip.style.top = Math.max(8, event.clientY - tip.offsetHeight - 14) + 'px';
         };
 
         const handlePointerUp = (event: PointerEvent) => {
@@ -1143,31 +1295,39 @@ export default function Graph3DInstanced(props: Props) {
             down = undefined;
             const nodeId = pickNode(event);
             if (nodeId && onNodeSelect) {
-                hoveredNodeRef.current = nodeId;
+                clearHover();
                 const node = resident.get(nodeId) ?? filtered.nodes.find(candidate => candidate.id === nodeId);
                 onNodeSelect(nodeId, node?.display_name || node?.name);
             }
         };
 
+        container.addEventListener('pointerleave', clearHover);
+        container.addEventListener('wheel', clearHover, { passive: true });
         container.addEventListener('pointerdown', handlePointerDown);
         container.addEventListener('pointermove', handlePointerMove);
         container.addEventListener('pointerup', handlePointerUp);
 
         return () => {
             cancelAnimationFrame(pending);
+            container.removeEventListener('pointerleave', clearHover);
+            container.removeEventListener('wheel', clearHover);
             container.removeEventListener('pointerdown', handlePointerDown);
             container.removeEventListener('pointermove', handlePointerMove);
             container.removeEventListener('pointerup', handlePointerUp);
         };
     }, [filtered, resident, onNodeSelect]);
 
-    const handleSceneKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    const handleSceneKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
         if (!filtered.nodes.length) return;
         const select = (index: number) => {
             const node = filtered.nodes[index];
             onNodeSelect?.(node.id, node.display_name || node.name);
             return node.id;
         };
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'Home') { event.preventDefault(); home(); return; }
+        if (event.key === '+' || event.key === '=') { zoom(.72); return; }
+        if (event.key === '-') { zoom(1 / .72); return; }
         if (event.key === '[' || event.key === 'ArrowLeft') {
             event.preventDefault();
             keyboardNodeIndexRef.current = (keyboardNodeIndexRef.current - 1 + filtered.nodes.length) % filtered.nodes.length;
@@ -1182,7 +1342,7 @@ export default function Graph3DInstanced(props: Props) {
             keyboardNodeIndexRef.current = Math.min(keyboardNodeIndexRef.current, filtered.nodes.length - 1);
             onInspectNode?.(select(keyboardNodeIndexRef.current));
         }
-    }, [filtered.nodes, onNodeSelect, onInspectNode]);
+    };
 
     // Focus camera on node
     useEffect(() => {
@@ -1221,7 +1381,7 @@ export default function Graph3DInstanced(props: Props) {
     // Update scene background color when theme changes
     useEffect(() => {
         if (!sceneRef.current) return;
-        sceneRef.current.background = new THREE.Color(theme === 'dark' ? 0x000000 : 0xf8f9fa);
+        sceneRef.current.background = theme === 'dark' ? null : new THREE.Color(0xf8f9fa);
         invalidate.current();
     }, [theme]);
 
@@ -1231,7 +1391,7 @@ export default function Graph3DInstanced(props: Props) {
     }
 
     return (
-        <div className='w-full h-screen relative'>
+        <div className='atlas-universe relative h-dvh w-full'>
             {/* The skeleton overlays the canvas during the initial load instead of
                 replacing it, so the renderer and camera built on mount survive. */}
             {loading && !initialLoadComplete && (
@@ -1240,7 +1400,7 @@ export default function Graph3DInstanced(props: Props) {
                 </div>
             )}
             {error && (
-                <div className='absolute top-2 left-2 z-20 bg-red-900/70 text-red-100 rounded-sm px-3 py-2 text-sm max-w-md'>
+                <div className='absolute top-36 left-3 z-40 bg-red-900/70 text-red-100 rounded-sm px-3 py-2 text-sm max-w-md'>
                     <div className='flex items-start gap-2'>
                         <svg
                             className='w-5 h-5 shrink-0 mt-0.5'
@@ -1270,36 +1430,28 @@ export default function Graph3DInstanced(props: Props) {
                     </div>
                 </div>
             )}
-            {loading && initialLoadComplete && (
-                <div className='absolute top-2 left-2 z-20 bg-black/50 text-white rounded-sm px-3 py-2 text-sm'>
-                    Updating graph…
-                </div>
-            )}
-            <div className={`instrument-panel absolute left-3 top-36 z-10 flex items-center gap-2 rounded-full p-1.5 text-[10px] text-white md:top-24 ${props.advanced ? 'md:left-[22rem]' : 'md:left-5'}`}>
-                <button
-                    className='instrument-button rounded-full px-3 text-[11px]'
-                    onClick={() => {
-                        onNodeSelect?.(undefined);
-                        loadedFocusRef.current = null;
-                        cancelAnimationFrame(travelFrame.current);
-                        lastFramedRevisionRef.current = null;
-                        load();
-                    }}
-                >
-                    World view
+            <div ref={tooltip} className="atlas-tooltip" hidden />
+            {scene?.regionQuery && scene.continuation && scene.nodes.length < MAX_RENDER_NODES && !selectedId && (
+                <button className="atlas-open" disabled={loading} onClick={loadMore}>
+                    <Icon name="plus" /> {loading ? 'Loading…' : 'Load more here'}
                 </button>
-                <span className='border-l border-white/15 px-3 font-mono text-[#9aaba8]'>
-                    {scene?.source === 'overview' ? 'Communities' : 'Local view'} · {filtered.nodes.length.toLocaleString()}
-                </span>
-                {props.advanced && <label className='instrument-button cursor-pointer rounded-full px-3 text-[10px]'>
-                    <input
-                        type='checkbox'
-                        checked={onlyLinked}
-                        onChange={() => setOnlyLinked(v => !v)}
-                        className='accent-blue-400'
-                    />
-                    <span>Linked only</span>
-                </label>}
+            )}
+            {!props.advanced && !selectedId && scene?.source === 'overview' && filtered.nodes.length <= 2000 && (
+                <CommunityDirectory key={isMobile || isTablet ? "compact" : "wide"} nodes={filtered.nodes} degrees={degreeMap} preview={setPreviewId}
+                    highlighted={previewId ?? undefined} compact={isMobile || isTablet}
+                    select={node => onNodeSelect?.(node.id, node.display_name || node.name)} />
+            )}
+            <div className="atlas-tools" role="group" aria-label="Camera controls">
+                <button aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoom(.72)}><Icon name="plus" /></button>
+                <button aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoom(1 / .72)}><Icon name="minus" /></button>
+                <button aria-label="World view" title="World view (R)" onClick={home}><Icon name="fit" /></button>
+                <button aria-label="Show labels" title="Show labels (L)" aria-pressed={showLabels} onClick={props.onToggleLabels}><Icon name="text" /></button>
+            </div>
+            <div className="atlas-status">
+                <span className="signal-dot" />
+                <span role="status">{loading ? 'Loading…' : `${filtered.nodes.length.toLocaleString()} ${scene?.source === 'overview' && filtered.nodes[0]?.type === 'community' ? 'communities' : 'nodes'}`}</span>
+                {props.advanced ? <label><input type="checkbox" checked={onlyLinked} onChange={() => setOnlyLinked(v => !v)} /> Linked only</label>
+                    : <small>Drag to orbit · Scroll to zoom</small>}
             </div>
             <div
                 ref={containerRef}
@@ -1319,7 +1471,8 @@ export default function Graph3DInstanced(props: Props) {
                 simulationState={scene?.revision ? 'precomputed' : 'active'}
                 lodLevel={currentLODTier}
             />
-            <Minimap
+            {!isMobile && !selectedId && <Minimap
+                size={144}
                 cameraPosition={currentCamera}
                 cameraTarget={currentCameraTarget}
                 communityResult={communityResult as import('../utils/communityDetection').CommunityResult | null}
@@ -1328,7 +1481,7 @@ export default function Graph3DInstanced(props: Props) {
                     flyTo(new THREE.Vector3(position.x, position.y, position.z),
                         new THREE.Vector3(position.x, position.y, 0));
                 }}
-            />
+            />}
         </div>
     );
 }

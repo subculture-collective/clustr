@@ -113,7 +113,7 @@ export function getMobileGraphConfig(isMobile: boolean, isTablet: boolean) {
 
     // Desktop defaults
     return {
-        maxRenderNodes: 20000,
+        maxRenderNodes: 250000,
         maxRenderLinks: 50000,
         defaultLODTier: 3, // HIGH tier
         pixelRatio: Math.min(devicePixelRatio, 2),

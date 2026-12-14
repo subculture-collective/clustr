@@ -10,6 +10,7 @@ export interface SpatialScene {
   nodeIds: readonly string[];
   positions: Float32Array;
   continuation?: string;
+  regionQuery?: string;
   source: 'manifest' | 'overview' | 'region' | 'legacy';
 }
 
@@ -281,7 +282,26 @@ export class SpatialSceneClient {
     // Continuations can fill additional pages; the first meaningful local
     // scene is deliberately smaller than the renderer's resident capacity.
     const p = new URLSearchParams({ x_min: String(bounds.xMin), x_max: String(bounds.xMax), y_min: String(bounds.yMin), y_max: String(bounds.yMax), z_min: String(bounds.zMin), z_max: String(bounds.zMax), lod, max_nodes: '1000', max_links: '0' });
-    return this.load(`/graph/region?${p}`, 'region', signal);
+    return this.load(`/graph/region?${p}`, 'region', signal)
+      .then(scene => ({ ...scene, regionQuery: p.toString() }));
+  }
+
+  /** Only the camera bounds that produced a cursor can consume its next page. */
+  public async expandRegion(scene: SpatialScene, capacity: number, signal?: AbortSignal): Promise<SpatialScene> {
+    if (!scene.continuation || !scene.regionQuery || scene.nodes.length >= capacity) return scene;
+    const params = new URLSearchParams(scene.regionQuery);
+    params.set('cursor', scene.continuation);
+    params.set('max_nodes', String(Math.min(25000, capacity - scene.nodes.length)));
+    const page = await this.load(`/graph/region?${params}`, 'region', signal);
+    if (scene.revision !== page.revision || scene.catalog !== page.catalog) throw new Error('Region changed during expansion');
+    const positions = new Float32Array(scene.positions.length + page.positions.length);
+    positions.set(scene.positions);
+    positions.set(page.positions, scene.positions.length);
+    return {
+      ...scene, positions, nodes: scene.nodes.concat(page.nodes),
+      nodeIds: scene.nodeIds.concat(page.nodeIds),
+      continuation: page.continuation === scene.continuation ? undefined : page.continuation,
+    };
   }
 
   public community(stableId: string, lod: 'medium' | 'near' | 'inspect' = 'near', signal?: AbortSignal): Promise<SpatialScene> {

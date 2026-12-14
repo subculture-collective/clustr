@@ -17,7 +17,7 @@ export interface InstancedNodeRendererConfig {
   sizeAttenuation?: boolean;
 }
 
-const DEFAULT_COLORS: Record<string, THREE.Color> = {
+export const DEFAULT_COLORS: Record<string, THREE.Color> = {
   community: new THREE.Color('#b6ff62'),
   subreddit: new THREE.Color('#78d6b0'),
   user: new THREE.Color('#69a7d8'),
@@ -39,17 +39,21 @@ type Point = { x: number; y: number; z: number };
 function bodyMaterial(points = false) {
   return new THREE.ShaderMaterial({
     defines: points ? { POINT_SPRITES: 1 } : {},
-    uniforms: { attenuate: { value: true }, viewportHeight: { value: 1 } },
+    uniforms: { focusBody: { value: new THREE.Vector4(0, 0, 0, 0) }, attenuate: { value: true }, viewportHeight: { value: 1 } },
     vertexShader: `
       attribute vec4 body;
       attribute vec3 tint;
+      uniform vec4 focusBody;
       uniform bool attenuate;
       uniform float viewportHeight;
+      varying float emphasis;
       varying vec2 disc;
       varying vec3 pigment;
       void main() {
         vec4 center = modelViewMatrix * vec4(body.xyz, 1.);
         float radius = body.w * (attenuate ? 1. : -center.z / 1000.);
+        emphasis = focusBody.w > 0. && all(equal(body.xyz, focusBody.xyz)) ? 1. : 0.;
+        radius *= 1. + emphasis * .38;
         #ifdef POINT_SPRITES
           gl_PointSize = max(1., viewportHeight * projectionMatrix[1][1] * radius / -center.z);
         #else
@@ -57,9 +61,10 @@ function bodyMaterial(points = false) {
         #endif
         gl_Position = projectionMatrix * center;
         disc = position.xy;
-        pigment = tint;
+        pigment = tint * (focusBody.w > 0. && emphasis == 0. ? .33 : 1.);
       }`,
     fragmentShader: `
+      varying float emphasis;
       varying vec2 disc;
       varying vec3 pigment;
       void main() {
@@ -73,6 +78,7 @@ function bodyMaterial(points = false) {
         vec3 normal = vec3(uv, sqrt(max(0., 1. - r2)));
         float light = .62 + .48 * max(0., dot(normal, vec3(-.4,.5,.76)));
         gl_FragColor = vec4(pigment * light + vec3(.13 * pow(r2, 5.)), 1.);
+        if (emphasis > .5 && r2 > .60) gl_FragColor.rgb = vec3(.83, 1., .6);
         #include <colorspace_fragment>
       }`,
   });
@@ -243,6 +249,12 @@ export class InstancedNodeRenderer {
   getNodePosition(id: string): Point | null {
     const p = this.slots.get(id)?.position;
     return p ? { x: p.x, y: p.y, z: p.z } : null;
+  }
+
+  highlight(p: Point | null) {
+    for (const material of [this.material, this.pointMaterial]) {
+      material.uniforms.focusBody.value.set(p?.x ?? 0, p?.y ?? 0, p?.z ?? 0, p ? 1 : 0);
+    }
   }
 
   setCamera(camera: THREE.Camera) { this.camera = camera; }

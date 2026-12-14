@@ -22,10 +22,13 @@ This document describes the keyboard shortcuts available in the Reddit Cluster M
   - *(Note: Full implementation pending)*
 
 ### View Controls
-- **F** — Fit graph to screen *(pending)*
+- **Home** — Return to the published overview when the Universe canvas has focus
+- **+ / −** — Zoom the focused Universe canvas in or out
+- **Enter** — Inspect the focused landmark in either graph view
+- **F** — Fit graph to screen
   - Automatically zoom and pan to show all visible nodes
-- **R** — Reset camera *(pending)*
-  - Return camera to default position and zoom level
+- **R** — Reset camera
+  - Clear the selection and return to world view
 - **1** — Switch to 3D view
 - **2** — Switch to 2D view
 - **3** — Switch to Community view
@@ -134,19 +137,15 @@ All shortcuts are designed to avoid conflicts with common browser shortcuts:
 ## Future Enhancements
 
 Planned improvements:
-1. **Fit graph (F) and Reset camera (R)**
-   - Requires exposing methods from Graph3D/Graph2D components
-   - Needs ref forwarding or imperative handle pattern
-
-2. **Arrow key navigation between connected nodes**
+1. **Arrow key navigation between connected nodes**
    - Requires access to graph data and node positions
    - Find nearest neighbor in pressed direction
    - Update selection and focus state
 
-3. **Customizable shortcuts**
+2. **Customizable shortcuts**
    - Allow users to configure their own key bindings
    - Store preferences in localStorage
 
-4. **Visual indicator for shortcuts**
+3. **Visual indicator for shortcuts**
    - Show shortcut hints on hover
    - Inline hints in UI elements
