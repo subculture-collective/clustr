@@ -53,6 +53,10 @@ type Result struct {
 }
 
 func Score(e Evidence, configured Weights) Result {
+	return score(e, configured, false)
+}
+
+func score(e Evidence, configured Weights, soft bool) Result {
 	layers := map[Signal]Layer{
 		ActiveUsers: e.ActiveUsers, Authors: e.Authors,
 		RepeatCoactivity: e.RepeatCoactivity, CrossReferences: e.CrossReferences,
@@ -75,7 +79,7 @@ func Score(e Evidence, configured Weights) Result {
 			continue
 		}
 		effective := weight / availableWeight
-		component := scoreLayer(layer)
+		component := scoreLayer(layer, soft)
 		result.EffectiveWeights[signal] = effective
 		result.Components[signal] = component
 		result.RawAffinity += effective * component.Raw
@@ -100,7 +104,7 @@ func valid(layer Layer) bool {
 		layer.LeftMarginal <= layer.Universe && layer.RightMarginal <= layer.Universe
 }
 
-func scoreLayer(layer Layer) Component {
+func scoreLayer(layer Layer, soft bool) Component {
 	joint := layer.Observed / layer.Universe
 	left := layer.LeftMarginal / layer.Universe
 	right := layer.RightMarginal / layer.Universe
@@ -109,14 +113,34 @@ func scoreLayer(layer Layer) Component {
 	if denominator > 0 {
 		npmi = math.Log(joint/(left*right)) / denominator
 	}
-	if !finite(npmi) || npmi < 0 {
+	if !finite(npmi) {
 		npmi = 0
-	} else if npmi > 1 {
-		npmi = 1
+	}
+	positive := npmi
+	if positive < 0 {
+		positive = 0
+	} else if positive > 1 {
+		positive = 1
+	}
+	// Negative NPMI indicates an observed co-occurrence below the independence
+	// baseline. Clamping to zero would drop such edges entirely, fragmenting a
+	// scale-free graph into many small connected components. Map negative NPMI
+	// to a tiny positive value so the edge survives for connectivity without
+	// meaningfully contributing to community structure. The exponential decay
+	// preserves the ordering so more anti-correlated pairs get even smaller
+	// weights.
+	effective := npmi
+	if effective < 0 {
+		effective = 0
+		if soft {
+			effective = math.Exp(npmi) * 1e-4
+		}
+	} else if effective > 1 {
+		effective = 1
 	}
 	shrinkage := layer.Observed / (layer.Observed + 5)
-	raw := npmi * math.Log1p(layer.Observed) * shrinkage
-	return Component{Observed: layer.Observed, PositiveNPMI: npmi, Shrinkage: shrinkage, Raw: raw}
+	raw := effective * math.Log1p(layer.Observed) * shrinkage
+	return Component{Observed: layer.Observed, PositiveNPMI: positive, Shrinkage: shrinkage, Raw: raw}
 }
 
 func finite(value float64) bool { return !math.IsNaN(value) && !math.IsInf(value, 0) }
