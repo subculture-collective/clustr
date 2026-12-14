@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"testing"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 )
 
 func TestIntegration_SpatialCatalogDocumentsMatchWatermarkScopedEntities(t *testing.T) {
-	dsn := os.Getenv("TEST_DATABASE_URL")
+	dsn := catalogTestDSN()
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}

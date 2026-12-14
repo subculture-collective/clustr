@@ -27,7 +27,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: backend/go.sum
 
@@ -434,7 +434,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
           cache: true
           cache-dependency-path: backend/go.sum
       - name: Scan changed commits

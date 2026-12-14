@@ -1,13 +1,24 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import { visualizer } from "rollup-plugin-visualizer";
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  // Keep the rollback renderer and its separate Three.js dependency out of
+  // production bundles unless the build explicitly selects it.
+  const legacy = ["true", "1"].includes(env.VITE_USE_LEGACY_RENDERER?.toLowerCase())
+    || ["false", "0"].includes(env.VITE_USE_INSTANCED_RENDERER);
   const proxyTarget = env.VITE_PROXY_TARGET || "http://localhost:8000";
   return ({
+  resolve: {
+    alias: command === "build" && !legacy ? [{
+      find: /^\.\/components\/Graph3D\.tsx$/,
+      replacement: fileURLToPath(new URL("./src/components/Graph3DInstanced.tsx", import.meta.url)),
+    }] : [],
+  },
   plugins: [
     react(),
     visualizer({
