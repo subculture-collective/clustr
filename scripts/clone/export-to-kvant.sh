@@ -23,7 +23,8 @@ host_port=$(clone_env_value "$config" KVANT_CLONE_PORT)
 restore_jobs=$(clone_env_value "$config" KVANT_RESTORE_JOBS)
 gpg_home=$(clone_env_value "$config" KVANT_GPG_HOMEDIR)
 gpg_recipient=$(clone_env_value "$config" KVANT_GPG_RECIPIENT)
-: "${source_host:=almaz}" "${source_root:=/mnt/spektr/server/projects/data/clustr-exports}"
+[[ -n $source_host ]] || clone_die "SOURCE_SSH_TARGET must be set in $config"
+: "${source_root:=/mnt/spektr/server/projects/data/clustr-exports}"
 : "${source_container:=pg17-clustr}" "${database:=reddit_cluster}"
 : "${clone_root:=/mnt/data2/clustr-clones}" "${incoming_root:=/mnt/data2/clustr-exports}"
 : "${host_port:=55440}" "${restore_jobs:=8}"
@@ -54,7 +55,7 @@ fi
   clone_die "mode must be --preflight, --execute, --resume, or --cleanup-source"
 [[ $gpg_recipient =~ ^[0-9A-Fa-f]{40,64}$ ]] || clone_die "KVANT_GPG_RECIPIENT must be a full fingerprint"
 gpg_public_key_b64=$(gpg --batch --homedir "$gpg_home" --export "$gpg_recipient" | base64 -w0)
-[[ -n $gpg_public_key_b64 ]] || clone_die "could not export the Kvant clone public key"
+[[ -n $gpg_public_key_b64 ]] || clone_die "could not export the compute-host clone public key"
 
 remote_preflight=$(remote_source preflight '' "$source_root" "$source_container" "$database")
 source_bytes=$(jq -er '.database_size_bytes' <<<"$remote_preflight")

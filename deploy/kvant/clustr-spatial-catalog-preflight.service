@@ -1,6 +1,8 @@
+# Template: replace SERVICE_HOME with the home directory of the service user
+# (the User= of this unit) before copying this file to /etc/systemd/system.
 [Unit]
-Description=Preflight Clustr spatial-catalog capacity from Kvant (no rebuild)
-Documentation=file:///opt/clustr/docs/runbooks/almaz-kvant-launch.md
+Description=Preflight Clustr spatial-catalog capacity from the compute host (no rebuild)
+Documentation=file:///opt/clustr/docs/runbooks/production-compute-launch.md
 After=network-online.target
 Wants=network-online.target
 
@@ -8,7 +10,7 @@ Wants=network-online.target
 Type=oneshot
 User=onnwee
 Group=onnwee
-Environment=HOME=/home/onnwee
+Environment=HOME=SERVICE_HOME
 EnvironmentFile=/etc/clustr/kvant-precalculate.env
 ExecStart=/opt/clustr/deploy/kvant/run-precalculation.sh /etc/clustr/kvant-precalculate.env catalog-preflight
 TimeoutStartSec=2min
@@ -20,4 +22,4 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/run/user/1000 /home/onnwee/.local/state/clustr
+ReadWritePaths=/run/user/1000 SERVICE_HOME/.local/state/clustr

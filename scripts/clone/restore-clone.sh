@@ -17,7 +17,7 @@ clone_absolute_dir "$gpg_home"
 [[ $host_port =~ ^[0-9]+$ ]] && ((host_port >= 1024 && host_port <= 65535)) || clone_die "invalid host port"
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || clone_die "restore jobs must be positive"
 for command_name in docker jq sha256sum openssl flock gpg timeout; do clone_require_command "$command_name"; done
-[[ -d $gpg_home ]] || clone_die "Kvant GPG home is unavailable: $gpg_home"
+[[ -d $gpg_home ]] || clone_die "Compute-host GPG home is unavailable: $gpg_home"
 [[ -f "${export_dir}/READY" && -f "${export_dir}/manifest.json" ]] || clone_die "export is not complete: $export_dir"
 (cd "$export_dir" && sha256sum --check --strict SHA256SUMS)
 
@@ -32,7 +32,7 @@ clone_validate_name "$database"
 expected_recipient=$(jq -er '.encryption_recipient' "${export_dir}/manifest.json")
 local_recipient=$(gpg --batch --homedir "$gpg_home" --with-colons --list-secret-keys "$expected_recipient" |
   awk -F: '$1=="fpr" {print $10; exit}')
-[[ ${local_recipient,,} == ${expected_recipient,,} ]] || clone_die "Kvant decryption key does not match manifest"
+[[ ${local_recipient,,} == ${expected_recipient,,} ]] || clone_die "Compute-host decryption key does not match manifest"
 [[ $source_image_digest =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ]] || clone_die "source image is not pinned by digest"
 
 install -d -m 700 "$clone_root"

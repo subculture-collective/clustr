@@ -66,7 +66,7 @@ SQL
   export)
     clone_validate_id "$clone_id"
     [[ $gpg_recipient =~ ^[0-9A-Fa-f]{40,64}$ ]] || clone_die "a full GPG recipient fingerprint is required"
-    [[ -n $gpg_public_key_b64 ]] || clone_die "the Kvant public encryption key is required"
+    [[ -n $gpg_public_key_b64 ]] || clone_die "the compute-host public encryption key is required"
     install -d -m 700 "$export_root"
     clone_require_free_bytes "$export_root" "$((database_bytes + database_bytes / 4))"
     export_dir="${export_root}/${clone_id}"

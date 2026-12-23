@@ -99,6 +99,7 @@ EOF
 write_env() {
   cat >"${tmp}/worker.env" <<EOF
 CLUSTR_PRECALCULATE_IMAGE=example.test/precalculate@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+${ALMAZ_SSH_TARGET_LINE-ALMAZ_SSH_TARGET=192.0.2.200}
 ALMAZ_LOCAL_DB_PORT=15436
 ALMAZ_POSTGRES_CONTAINER=${CONTAINER_NAME:-pg17-clustr}
 SPATIAL_CATALOG_MIN_FREE_GIB=${MIN_GIB:-40}
@@ -136,7 +137,7 @@ write_env
 case_run default 0
 assert_contains '/app/precalculate --once' "${tmp}/default/docker.log"
 assert_contains 'precalculation mode=graph-revision graph=revision catalog=existing' "${tmp}/default.err"
-assert_contains '<10.0.0.200>' "${tmp}/default/ssh.log"
+assert_contains '<192.0.2.200>' "${tmp}/default/ssh.log"
 assert_contains '700' <(stat -c %a "${tmp}/home-default/.local/state/clustr")
 case_run graph 0 graph-revision
 assert_contains '/app/precalculate --once' "${tmp}/graph/docker.log"
@@ -151,7 +152,7 @@ assert_contains 'remote=docker inspect --format' "${tmp}/catalog/ssh.log"
 assert_not_contains '\n' "${tmp}/catalog/ssh.log"
 assert_contains 'remote=df -B1 --output=avail' "${tmp}/catalog/ssh.log"
 
-# Graph work never asks Almaz about mounts or space, even when the gate would fail.
+# Graph work never asks the production server about mounts or space, even when the gate would fail.
 SSH_GATE_FAIL=1 case_run graph-bypass 0 graph-revision
 if grep -F 'docker inspect' "${tmp}/graph-bypass/ssh.log" >/dev/null || grep -F 'df -B1' "${tmp}/graph-bypass/ssh.log" >/dev/null; then
   printf 'graph mode ran the catalog disk gate\n' >&2; fail=$((fail + 1))
@@ -167,9 +168,9 @@ MOUNT_SOURCE=$'/mnt/spektr/first\n/mnt/spektr/second' case_run multiline-mount 6
 MOUNT_SOURCE='/mnt/spektr/bad path' case_run malformed-mount 69 catalog-rebuild
 AVAILABLE_BYTES=not-a-number case_run malformed 69 catalog-rebuild
 SSH_INSPECT_FAIL=1 case_run inspect-ssh-failure 69 catalog-rebuild
-assert_contains 'could not inspect Almaz PostgreSQL data mount' "${tmp}/inspect-ssh-failure.err"
+assert_contains 'could not inspect production-server PostgreSQL data mount' "${tmp}/inspect-ssh-failure.err"
 SSH_DF_FAIL=1 case_run df-ssh-failure 69 catalog-rebuild
-assert_contains 'could not inspect Almaz PostgreSQL filesystem space' "${tmp}/df-ssh-failure.err"
+assert_contains 'could not inspect production-server PostgreSQL filesystem space' "${tmp}/df-ssh-failure.err"
 
 # Catalog preflight performs the same gate but never opens a tunnel or runs a worker.
 AVAILABLE_BYTES=$((40 * 1024 * 1024 * 1024 - 1)) case_run preflight-below 69 catalog-preflight
@@ -242,6 +243,10 @@ DOCKER_INSPECT_FAIL=1 case_run local-inspect-failure 69 catalog-rebuild
 assert_contains 'could not inspect local PostgreSQL data mount' "${tmp}/local-inspect-failure.err"
 MOUNT_SOURCE=/srv/clustr/pg17 DF_FAIL=1 case_run local-df-failure 69 catalog-rebuild
 assert_contains 'could not inspect local PostgreSQL filesystem space' "${tmp}/local-df-failure.err"
+ALMAZ_SSH_TARGET_LINE='' write_env
+case_run missing-ssh-target 65 graph-revision
+assert_contains 'ALMAZ_SSH_TARGET must be set' "${tmp}/missing-ssh-target.err"
+write_env
 DB_TARGET=elsewhere write_env
 case_run invalid-target 65 graph-revision
 assert_contains 'CLUSTR_DB_TARGET must be almaz-tunnel or local' "${tmp}/invalid-target.err"

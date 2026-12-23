@@ -47,7 +47,7 @@ their post or parent. Deterministic hash offsets make placement reproducible.
 
 Every crawled entity can be found and visited without making every entity
 resident or labeled simultaneously. Catalog builds are heavier than hourly
-revision builds and run as a bounded Kvant job. Catalog retention excludes the
+revision builds and run as a bounded compute-host job. Catalog retention excludes the
 current catalog and any catalog referenced by a retained graph revision.
 
 Catalog publication and graph-revision publication are separate atomic acts.
@@ -58,6 +58,6 @@ reader-visible until a graph revision referencing it is promoted.
 
 Migration creates catalog tables and a nullable catalog reference on graph
 revisions. Readers fall back to revision-scoped nodes and links when the
-reference is null. The first full catalog is built and qualified on the Almaz
+reference is null. The first full catalog is built and qualified on the production server
 clone, then a shadow graph revision references it. Rollback repoints the graph
 revision or disables revision reads; catalog rows remain immutable.

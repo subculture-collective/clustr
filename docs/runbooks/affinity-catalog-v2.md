@@ -7,8 +7,8 @@ until every gate below passes.
 
 ## Authority and fixed boundaries
 
-- Never run the production section without a verified fresh Almaz backup,
-  pinned backend/frontend/worker image digests, a reviewed Kvant rehearsal, and
+- Never run the production section without a verified fresh production-server backup,
+  pinned backend/frontend/worker image digests, a reviewed compute-host rehearsal, and
   explicit production authorization.
 - Pause the crawler only at the selected watermark boundary. Record that exact
   timestamp and use it for both shadow commands.
@@ -19,7 +19,7 @@ until every gate below passes.
 - Never run the down migration while any retained revision/catalog refers to
   the additive v2 objects.
 
-## 1. Clone rehearsal on Kvant
+## 1. Clone rehearsal on the compute host
 
 1. Create and verify a fresh clone using
    [production-database-clone.md](production-database-clone.md). Record the

@@ -6,7 +6,7 @@ This document provides step-by-step procedures for common operational tasks and 
 
 - [Backup and Restore](#backup-and-restore)
 - [Production Database Clone](runbooks/production-database-clone.md)
-- [Almaz and Kvant Launch](runbooks/almaz-kvant-launch.md)
+- [Production server and compute host launch](runbooks/production-compute-launch.md)
 - [Graph Precalculation](#graph-precalculation)
 - [Database Maintenance](#database-maintenance)
 - [Crawler Operations](#crawler-operations)

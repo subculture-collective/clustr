@@ -1,13 +1,13 @@
-# Almaz + Kvant launch runbook
+# Production server and compute host launch runbook
 
 ## Scope and safety boundary
 
-Almaz remains the durable service and PostgreSQL host. Kvant runs one bounded,
+The production server remains the durable service and PostgreSQL host. The compute host runs one bounded,
 CPU-first calculation at a time and publishes an immutable revision back to
-Almaz. PostgreSQL stays bound to Almaz loopback; the worker opens a temporary
+the production server. PostgreSQL stays bound to production-server loopback; the worker opens a temporary
 SSH tunnel and closes it after the run. The full Spatial Catalog is SQL-heavy:
 placement, labeling, validation, and typed-link projection execute in
-PostgreSQL on Almaz while Kvant owns the job lifecycle and the smaller
+PostgreSQL on the production server while the compute host owns the job lifecycle and the smaller
 force-layout stage. A GPU would not materially improve this implementation;
 use CPU until a measured native compute stage exists.
 
@@ -18,9 +18,9 @@ workspace calculation is not yet one long PostgreSQL snapshot, so keep the
 crawler disabled for the first cutover publication; readers are nevertheless
 isolated by the atomic immutable-revision pointer.
 
-### Database on Kvant
+### Database on the compute host
 
-Since November 2026 the `reddit_cluster` database can run on Kvant itself
+Since November 2026 the `reddit_cluster` database can run on the compute host itself
 (container `clustr-db`, port 15435, data in `/srv/clustr/pg17`). Set
 `CLUSTR_DB_TARGET=local` and `ALMAZ_POSTGRES_CONTAINER=clustr-db` in the
 worker environment, and point `DATABASE_URL` at `127.0.0.1:15435`. The wrapper
@@ -35,8 +35,8 @@ retention window.
 
 ## Qualified rehearsal baseline (2026-08-12)
 
-The rehearsal used a verified custom-format clone of the Almaz `reddit_cluster`
-database on Kvant. After the bounded crawler canary, the fixed source watermark
+The rehearsal used a verified custom-format clone of the production-server `reddit_cluster`
+database on the compute host. After the bounded crawler canary, the fixed source watermark
 contained 320,554 subreddits, 1,866,126 users, 401,367 posts, and 4,306,542
 comments: 6,894,589 source objects total. Migrations 28 through 30 completed,
 every subreddit received a durable crawl request, and no request was missing.
@@ -67,14 +67,14 @@ against the clone: `r/test` completed three consecutive generations, each with
 retry number zero, one post and five comments persisted, next-due scheduling
 advanced after every success, graceful shutdown completed, and no lease was
 left expired. This proves the current OAuth and collection path but does not
-replace a post-deploy canary on Almaz.
+replace a post-deploy canary on the production server.
 
 ## One-time release preparation
 
 1. Create and verify a current production clone by following
    [production-database-clone.md](production-database-clone.md). Run migrations
-   and the full calculation against that isolated Kvant clone before scheduling
-   a calculation against Almaz.
+   and the full calculation against that isolated compute-host clone before scheduling
+   a calculation against the production server.
 2. Build and test from a clean checkout whose `HEAD` is descended from the
    recorded `origin/main` base. Pass that exact `HEAD` as the worker image's
    `COMMIT` build argument. Never build a production image from a mutable
@@ -96,15 +96,15 @@ replace a post-deploy canary on Almaz.
    compiled change list; do not substitute an informal release description.
 4. Install the bundle's wrapper in `~/.local/libexec/clustr`, units in
    `~/.config/systemd/user`, and runbook in `~/.local/share/doc/clustr`. The
-   normal Kvant deployment uses the user manager; root-owned unit templates are
+   normal compute-host deployment uses the user manager; root-owned unit templates are
    retained only for installations that deliberately use the system manager.
 5. Create `~/.config/clustr/kvant-precalculate.env` from the example, owned by
    `onnwee` with mode `0600`. Set a percent-encoded database URL whose host is
    `127.0.0.1` and port is the configured tunnel port. Do not copy Reddit OAuth
    credentials into this file; the graph worker does not need them. Compare its
    checksum with `release.env` without printing the file.
-6. Verify `ssh -F /dev/null -o BatchMode=yes 10.0.0.200 true` as `onnwee` and
-   pin Almaz's host key before enabling the timer.
+6. Verify `ssh -F /dev/null -o BatchMode=yes "$ALMAZ_SSH_TARGET" true` as `onnwee` and
+   pin the production server's host key before enabling the timer.
 7. Validate without starting a calculation:
 
    ```bash
@@ -124,8 +124,8 @@ These are deliberate operator steps, not commands for unattended automation.
    For cutover, wait for its active run to finish, disable the user timer, and
    prove both the unit and any `clustr-precalculate-*` container are absent.
    Leave the current API/frontend serving the existing read model.
-2. Take a fresh Almaz database backup and verify its checksum and archive TOC.
-   Restore it to an isolated Kvant clone.
+2. Take a fresh production-server database backup and verify its checksum and archive TOC.
+   Restore it to an isolated compute-host clone.
 3. Production may physically contain migrations 29–36 while its immutable
    file ledger ends at 28. Never replay those migrations against that state.
    Run `scripts/production/reconcile-schema-29-36.sh ... audit` on the fresh
@@ -158,7 +158,7 @@ These are deliberate operator steps, not commands for unattended automation.
    ```
 
 6. The canary must exit within one hour and remain below 4 GiB peak RSS. On
-   Almaz, verify all of the following
+   the production server, verify all of the following
    before switching reads:
    - the current revision pointer advanced exactly once;
    - node/link/community counts are within configured caps;
@@ -173,7 +173,7 @@ These are deliberate operator steps, not commands for unattended automation.
    meaningful separated landmarks, camera travel, selection, inspector,
    minimap heading, responsive layout, reduced motion, and no console/network
    errors.
-8. Enable the Kvant timer only after the manual publication passes, then retain
+8. Enable the compute-host timer only after the manual publication passes, then retain
    evidence for three consecutive successful scheduled runs:
 
    ```bash
@@ -200,7 +200,7 @@ It must demonstrate lease heartbeat, complete or partial outcome, next-due
 scheduling, and a second recurrence after success. Test a retryable failure and
 confirm the next generation starts again at retry zero.
 
-After the canary, enable `CRAWLER_LIFECYCLE_ENABLED=true` on one Almaz crawler.
+After the canary, enable `CRAWLER_LIFECYCLE_ENABLED=true` on one production-server crawler.
 The default imported-backlog gate is 24 claims/hour; explicit API/manual work
 remains responsive. Raise the gate only from observed Reddit quota, job
 duration, partial/failure rate, and database load. Monitor expired leases and

@@ -91,7 +91,7 @@ install -m 0644 "${source_dir}/deploy/kvant/clustr-precalculate.user.service" "$
 install -m 0644 "${source_dir}/deploy/kvant/clustr-precalculate.user.timer" "${tmp}/clustr-precalculate.timer"
 install -m 0644 "${source_dir}/deploy/kvant/clustr-spatial-catalog.user.service" "${tmp}/clustr-spatial-catalog.service"
 install -m 0644 "${source_dir}/deploy/kvant/clustr-spatial-catalog-preflight.user.service" "${tmp}/clustr-spatial-catalog-preflight.service"
-install -m 0644 "${source_dir}/docs/runbooks/almaz-kvant-launch.md" "${tmp}/almaz-kvant-launch.md"
+install -m 0644 "${source_dir}/docs/runbooks/production-compute-launch.md" "${tmp}/production-compute-launch.md"
 
 git -C "${source_dir}" log --reverse --format='%H%x09%s' "${base_sha}..${source_sha}" >"${tmp}/patches.tsv"
 patch_count=$(wc -l <"${tmp}/patches.tsv" | tr -d ' ')

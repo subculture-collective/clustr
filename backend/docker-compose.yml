@@ -86,7 +86,7 @@ services:
     precalculate:
         container_name: reddit-cluster-precalculate
         restart: unless-stopped
-        # Production calculation runs on Kvant. This profile is retained only
+        # Production calculation runs on the compute host. This profile is retained only
         # for an explicit same-host rollback or development deployment.
         profiles: ['local-precalculate']
         build:
