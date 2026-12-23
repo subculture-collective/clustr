@@ -6,6 +6,12 @@ if [[ ${EUID} -ne 0 ]]; then
   exit 77
 fi
 
+: "${CLUSTR_DATA_ROOT:?set CLUSTR_DATA_ROOT to the bulk storage directory, for example /srv/data}"
+[[ $CLUSTR_DATA_ROOT == /* && $CLUSTR_DATA_ROOT != *[[:space:]]* ]] || {
+  echo "CLUSTR_DATA_ROOT must be an absolute path without spaces" >&2
+  exit 64
+}
+
 repo_root=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
 [[ $repo_root == /* && -d ${repo_root}/scripts/clone ]] || {
   echo "invalid repository root: $repo_root" >&2
@@ -17,14 +23,18 @@ getent passwd onnwee >/dev/null || {
 }
 
 install -d -m 0755 /opt/clustr/scripts/clone /opt/clustr/docs/runbooks /opt/clustr/deploy/clone /opt/clustr/deploy/kvant
-install -d -m 0750 -o onnwee -g onnwee /mnt/data2/clustr-exports /mnt/data2/clustr-clones
+install -d -m 0750 -o onnwee -g onnwee "${CLUSTR_DATA_ROOT}/clustr-exports" "${CLUSTR_DATA_ROOT}/clustr-clones"
 install -d -m 0755 /etc/clustr
 install -m 0755 "${repo_root}"/scripts/clone/*.sh /opt/clustr/scripts/clone/
 install -m 0644 "${repo_root}/docs/runbooks/production-database-clone.md" /opt/clustr/docs/runbooks/
 install -m 0644 "${repo_root}/deploy/clone/clustr-clone.env.example" /opt/clustr/deploy/clone/
-install -m 0644 "${repo_root}/deploy/kvant/clustr-clone-export@.service" /etc/systemd/system/
+render_unit() {
+  sed "/^#/!s#@DATA_ROOT@#${CLUSTR_DATA_ROOT}#g" "${repo_root}/deploy/kvant/$1" |
+    install -m 0644 /dev/stdin "/etc/systemd/system/$1"
+}
+render_unit 'clustr-clone-export@.service'
 install -m 0755 "${repo_root}/deploy/kvant/run-clone-calculation.sh" /opt/clustr/deploy/kvant/
-install -m 0644 "${repo_root}/deploy/kvant/clustr-clone-calculate@.service" /etc/systemd/system/
+render_unit 'clustr-clone-calculate@.service'
 install -m 0644 "${repo_root}/deploy/kvant/clone-calculation.env.example" /opt/clustr/deploy/kvant/
 
 install -m 0640 -o root -g onnwee \
@@ -39,15 +49,16 @@ fi
 fingerprint=$(runuser -u onnwee -- gpg --batch --homedir /etc/clustr/clone-gpg \
   --with-colons --list-secret-keys | awk -F: '$1=="fpr" {print $10; exit}')
 [[ $fingerprint =~ ^[0-9A-Fa-f]{40,64}$ ]] || {
-  echo "Kvant clone key is unavailable or invalid" >&2
+  echo "compute-host clone key is unavailable or invalid" >&2
   exit 65
 }
 
 if [[ ! -e /etc/clustr/clustr-clone.env ]]; then
   rendered_env=$(mktemp /run/clustr-clone.env.XXXXXX)
   trap 'rm -f "$rendered_env"' EXIT
-  awk -v fingerprint="$fingerprint" \
-    '$1 == "KVANT_GPG_RECIPIENT=replace_with_full_fingerprint" {$0="KVANT_GPG_RECIPIENT=" fingerprint} {print}' \
+  awk -v fingerprint="$fingerprint" -v data_root="$CLUSTR_DATA_ROOT" \
+    '$1 == "KVANT_GPG_RECIPIENT=replace_with_full_fingerprint" {$0="KVANT_GPG_RECIPIENT=" fingerprint}
+     $1 ~ /^KVANT_(INCOMING|CLONE)_ROOT=\/srv\/data\// {sub(/=\/srv\/data\//, "=" data_root "/")} {print}' \
     "${repo_root}/deploy/clone/clustr-clone.env.example" >"$rendered_env"
   install -m 0640 -o root -g onnwee "$rendered_env" /etc/clustr/clustr-clone.env
 fi
@@ -58,4 +69,4 @@ fi
 
 systemctl daemon-reload
 echo "installed Clustr clone export/calculation services; no job was started"
-echo "Kvant clone encryption fingerprint: $fingerprint"
+echo "Compute-host clone encryption fingerprint: $fingerprint"

@@ -1,6 +1,8 @@
+# Template: replace SERVICE_HOME with the home directory of the service user
+# (the User= of this unit) before copying this file to /etc/systemd/system.
 [Unit]
-Description=Publish one bounded Clustr graph revision from Kvant
-Documentation=file:///opt/clustr/docs/runbooks/almaz-kvant-launch.md
+Description=Publish one bounded Clustr graph revision from the compute host
+Documentation=file:///opt/clustr/docs/runbooks/production-compute-launch.md
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
@@ -9,7 +11,7 @@ Requires=docker.service
 Type=oneshot
 User=onnwee
 Group=onnwee
-Environment=HOME=/home/onnwee
+Environment=HOME=SERVICE_HOME
 EnvironmentFile=/etc/clustr/kvant-precalculate.env
 ExecStart=/opt/clustr/deploy/kvant/run-precalculation.sh /etc/clustr/kvant-precalculate.env graph-revision
 TimeoutStartSec=2h
@@ -21,4 +23,4 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/run/user/1000 /home/onnwee/.local/state/clustr
+ReadWritePaths=/run/user/1000 SERVICE_HOME/.local/state/clustr

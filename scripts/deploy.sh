@@ -17,7 +17,7 @@ PHASE is one of:
   start-crawler  start the crawler (requires CONFIRM_CLUSTR_CRAWLER=yes)
   status         show compose service state
 
-Use docs/runbooks/almaz-kvant-launch.md for backup, first publication,
+Use docs/runbooks/production-compute-launch.md for backup, first publication,
 readiness, browser validation, and rollback gates. This script intentionally
 does not pull Git, run raw schema SQL, start the local precalculator, or enable
 the crawler as a side effect.

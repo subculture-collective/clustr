@@ -17,7 +17,7 @@ else
   install -d -m 700 "$gpg_home"
 fi
 gpg --batch --homedir "$gpg_home" --passphrase '' \
-  --quick-generate-key "Clustr Kvant Clone <clustr-clone@localhost>" rsa4096 encr 2y
+  --quick-generate-key "Clustr Compute Host Clone <clustr-clone@localhost>" rsa4096 encr 2y
 fingerprint=$(gpg --batch --homedir "$gpg_home" --with-colons --list-secret-keys |
   awk -F: '$1=="fpr" {print $10; exit}')
 [[ $fingerprint =~ ^[0-9A-Fa-f]{40,64}$ ]] || clone_die "failed to create encryption key"

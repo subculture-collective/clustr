@@ -1,10 +1,12 @@
+# Template: replace @DATA_ROOT@ with the bulk storage directory (install-clone-service.sh
+# does this from CLUSTR_DATA_ROOT) before copying this file to /etc/systemd/system.
 [Unit]
 Description=Build and verify full Clustr spatial publication on clone %i
-Documentation=file:///opt/clustr/docs/runbooks/almaz-kvant-launch.md
+Documentation=file:///opt/clustr/docs/runbooks/production-compute-launch.md
 After=docker.service clustr-clone-export@%i.service
 Requires=docker.service
 ConditionPathExists=/etc/clustr/clone-calculation.env
-ConditionPathExists=/mnt/data2/clustr-clones/%i/READY
+ConditionPathExists=@DATA_ROOT@/clustr-clones/%i/READY
 
 [Service]
 Type=oneshot

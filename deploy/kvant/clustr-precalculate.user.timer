@@ -1,5 +1,5 @@
 [Unit]
-Description=Publish Clustr graph revisions hourly on Kvant
+Description=Publish Clustr graph revisions hourly on the compute host
 
 [Timer]
 OnActiveSec=1h

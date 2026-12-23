@@ -35,7 +35,6 @@ postgres_container=$(env_value ALMAZ_POSTGRES_CONTAINER)
 catalog_min_free_gib=$(env_value SPATIAL_CATALOG_MIN_FREE_GIB)
 db_target=$(env_value CLUSTR_DB_TARGET)
 
-: "${ssh_target:=10.0.0.200}"
 : "${local_db_port:=15436}"
 : "${cpu_limit:=12}"
 : "${memory_limit:=8g}"
@@ -63,10 +62,14 @@ if [[ ${mode} != "graph-revision" && 10#${catalog_min_free_gib} -eq 0 ]]; then
   echo "SPATIAL_CATALOG_MIN_FREE_GIB must be a strictly positive integer within the supported range" >&2
   exit 65
 fi
-# almaz-tunnel: PostgreSQL runs on Almaz behind a temporary SSH tunnel.
+# almaz-tunnel: PostgreSQL runs on the production server behind a temporary SSH tunnel.
 # local: PostgreSQL runs on this host and DATABASE_URL reaches it directly.
 if [[ ${db_target} != "almaz-tunnel" && ${db_target} != "local" ]]; then
   echo "CLUSTR_DB_TARGET must be almaz-tunnel or local" >&2
+  exit 65
+fi
+if [[ ${db_target} == "almaz-tunnel" && -z ${ssh_target} ]]; then
+  echo "ALMAZ_SSH_TARGET must be set when CLUSTR_DB_TARGET is almaz-tunnel" >&2
   exit 65
 fi
 required_commands=(flock timeout)
@@ -166,7 +169,7 @@ local_catalog_storage_probe() {
 }
 
 catalog_storage_gate() {
-  local inspect_format inspect_command df_command available_gib db_label=Almaz
+  local inspect_format inspect_command df_command available_gib db_label=Production-server
 
   inspect_format='{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Source}}{{end}}{{end}}'
   if [[ ${db_target} == "local" ]]; then
@@ -176,17 +179,17 @@ catalog_storage_gate() {
     printf -v inspect_command 'docker inspect --format %q %q' "${inspect_format}" "${postgres_container}"
     if ! mount_source=$(timeout 15 ssh "${ssh_options[@]}" "${ssh_target}" \
       "${inspect_command}"); then
-      echo "could not inspect Almaz PostgreSQL data mount; refusing catalog operation" >&2
+      echo "could not inspect production-server PostgreSQL data mount; refusing catalog operation" >&2
       exit 69
     fi
     if [[ ${mount_source} != /mnt/spektr/* || ! ${mount_source} =~ ^/mnt/spektr/[A-Za-z0-9._/-]+$ || ${mount_source} =~ (^|/)\.\.(/|$) ]]; then
-      echo "Almaz PostgreSQL data mount must be one safe path under /mnt/spektr/; refusing catalog operation" >&2
+      echo "Production-server PostgreSQL data mount must be one safe path under /mnt/spektr/; refusing catalog operation" >&2
       exit 69
     fi
     printf -v df_command 'df -B1 --output=avail %q' "${mount_source}"
     if ! available_bytes=$(timeout 15 ssh "${ssh_options[@]}" "${ssh_target}" \
       "${df_command}"); then
-      echo "could not inspect Almaz PostgreSQL filesystem space; refusing catalog operation" >&2
+      echo "could not inspect production-server PostgreSQL filesystem space; refusing catalog operation" >&2
       exit 69
     fi
   fi

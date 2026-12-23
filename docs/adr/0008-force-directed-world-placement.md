@@ -66,7 +66,7 @@ catalogs, deploying a backend with this rule relays out the world on its next
 catalog build.
 
 A cold build of the clone's 31,428 linked subreddits and 1.62 million
-deduplicated overlap edges takes about 55 seconds of simulation on Kvant; a
+deduplicated overlap edges takes about 55 seconds of simulation on the compute host; a
 warm build settles only new subreddits. `TestWorldLayoutLocalityProbe`
 measures link and community locality on a clone export before and after the
 layout, and writes positions for rendering, for rehearsals.

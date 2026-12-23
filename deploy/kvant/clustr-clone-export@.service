@@ -1,5 +1,7 @@
+# Template: replace @DATA_ROOT@ with the bulk storage directory (install-clone-service.sh
+# does this from CLUSTR_DATA_ROOT) before copying this file to /etc/systemd/system.
 [Unit]
-Description=Create and verify persistent Clustr database clone %i on Kvant
+Description=Create and verify persistent Clustr database clone %i on the compute host
 Documentation=file:///opt/clustr/docs/runbooks/production-database-clone.md
 After=network-online.target docker.service
 Wants=network-online.target
@@ -23,7 +25,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/mnt/data2/clustr-exports /mnt/data2/clustr-clones /etc/clustr/clone-gpg
+ReadWritePaths=@DATA_ROOT@/clustr-exports @DATA_ROOT@/clustr-clones /etc/clustr/clone-gpg
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=true
 

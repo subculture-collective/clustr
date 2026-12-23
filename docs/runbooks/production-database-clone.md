@@ -1,7 +1,7 @@
-# Production database clone: Almaz to Kvant
+# Production database clone: the production server to the compute host
 
-This runbook creates an encrypted, snapshot-consistent clone of Almaz's Clustr
-database on Kvant. It does not stop PostgreSQL, pause the crawler, alter source
+This runbook creates an encrypted, snapshot-consistent clone of the production server's Clustr
+database on the compute host. It does not stop PostgreSQL, pause the crawler, alter source
 rows, or overwrite an existing clone. Export execution and cleanup are explicit
 production actions; `--preflight` is read-only.
 
@@ -9,34 +9,34 @@ production actions; `--preflight` is read-only.
 
 ```mermaid
 flowchart LR
-  P["Almaz PostgreSQL 17"] -->|"exported read-only snapshot"| D["custom pg_dump"]
+  P["the production server's PostgreSQL 17"] -->|"exported read-only snapshot"| D["custom pg_dump"]
   D --> V["pg_restore list validation"]
-  V --> E["GPG encryption with Kvant public key"]
+  V --> E["GPG encryption with compute-host public key"]
   E --> C["SHA-256 manifest"]
-  C -->|"resumable rsync over SSH"| K["Kvant incoming archive"]
+  C -->|"resumable rsync over SSH"| K["compute-host incoming archive"]
   K --> R["new digest-pinned PostgreSQL clone"]
   R --> Q["count and schema identity verification"]
   Q --> W["calculation and publication rehearsal"]
 ```
 
-## One-time Kvant setup
+## One-time compute-host setup
 
-1. Install the exact release checkout and systemd template on Kvant. Installation
-   creates durable storage roots, a Kvant-only encryption key, a mode-`0640`
+1. Install the exact release checkout and systemd template on the compute host. Installation
+   creates durable storage roots, a compute-host-only encryption key, a mode-`0640`
    environment file, and reloads systemd. It does not start an export:
 
    ```bash
-   sudo ./deploy/kvant/install-clone-service.sh "$(pwd)"
+   sudo CLUSTR_DATA_ROOT="$DATA_ROOT" ./deploy/kvant/install-clone-service.sh "$(pwd)"
    systemctl cat clustr-clone-export@.service
    ```
 
 2. Back up `/etc/clustr/clone-gpg` separately from database exports. The private
-   key never leaves Kvant. Re-running the installer preserves an existing key
+   key never leaves the compute host. Re-running the installer preserves an existing key
    and environment file.
 3. Review `/etc/clustr/clustr-clone.env` against
    [clustr-clone.env.example](../../deploy/clone/clustr-clone.env.example). It
    contains no database password or private key.
-4. Verify `ssh -o BatchMode=yes almaz true`. Almaz's PostgreSQL remains private;
+4. Verify `ssh -o BatchMode=yes "$SOURCE_SSH_TARGET" true`. The production server's PostgreSQL remains private;
    the source helper executes through SSH and uses credentials already scoped to
    the database container.
 
@@ -50,16 +50,16 @@ flowchart LR
 Require all of these before export approval:
 
 - exact source host, container, database, PostgreSQL 17 version, and byte size;
-- at least 1.25 times the database size free in Almaz's export parent;
-- at least 2.5 times the database size free in Kvant's clone parent;
-- the configured Kvant port is reserved for the new clone;
+- at least 1.25 times the database size free in the production server's export parent;
+- at least 2.5 times the database size free in the compute host's clone parent;
+- the configured compute-host port is reserved for the new clone;
 - no old export is holding a snapshot transaction.
 
 Preflight must not create the source or destination roots.
 
 ## Execute and monitor
 
-Run from Kvant after explicit production-export approval. The systemd instance
+Run from the compute host after explicit production-export approval. The systemd instance
 keeps the clone operation and its result associated with one immutable clone ID:
 
 ```bash
@@ -68,7 +68,7 @@ sudo systemctl start "clustr-clone-export@${clone_id}.service"
 sudo journalctl -fu "clustr-clone-export@${clone_id}.service"
 ```
 
-The source Module permits only one export. During `pg_dump`, monitor Almaz's
+The source Module permits only one export. During `pg_dump`, monitor the production server's
 free space, PostgreSQL transaction age, load, and container health. Abort if it
 threatens production. An abort keeps production unchanged, removes any plaintext
 partial archive, and marks the export `FAILED`.
@@ -80,7 +80,7 @@ production snapshot. A source export that never reached `READY` is not reused.
 Success requires:
 
 - source `READY`, valid checksums, and an encrypted `.dump.gpg` only;
-- Kvant `READY`, no retained plaintext dump, loopback-only PostgreSQL listener,
+- Compute-host clone `READY`, no retained plaintext dump, loopback-only PostgreSQL listener,
   container health `healthy`, and restart policy `unless-stopped`;
 - `verification.json` status `verified` with exact source/clone counts for
   subreddits, users, posts, and comments plus matching migration, encoding,
@@ -88,15 +88,15 @@ Success requires:
 - the manifest's image is pinned by digest;
 - the source production API/crawler remain healthy.
 
-After a Kvant reboot, Docker restores the verified clone automatically from its
-bind-mounted `/mnt/data2/clustr-clones/<clone-id>/pgdata`. Confirm both the
+After a compute-host reboot, Docker restores the verified clone automatically from its
+bind-mounted `$DATA_ROOT/clustr-clones/<clone-id>/pgdata`. Confirm both the
 container and application contract rather than relying on process state alone:
 
 ```bash
 docker inspect "${clone_id}-pg17" \
   --format 'restart={{.HostConfig.RestartPolicy.Name}} health={{.State.Health.Status}}'
 jq '{status,runtime,expected:.expected.tables,actual:.actual.tables}' \
-  "/mnt/data2/clustr-clones/${clone_id}/verification.json"
+  "$DATA_ROOT/clustr-clones/${clone_id}/verification.json"
 ```
 
 ## Resume and failure recovery
@@ -116,7 +116,7 @@ a clean destination.
 
 ```bash
 /opt/clustr/scripts/clone/remove-clone.sh \
-  /mnt/data2/clustr-clones "$clone_id" "--confirm-${clone_id}"
+  $DATA_ROOT/clustr-clones "$clone_id" "--confirm-${clone_id}"
 ```
 
 ## Handoff to calculation
@@ -132,7 +132,7 @@ image before starting the full catalog/revision calculation with bounded CPU
 and memory. The database credential is composed from the protected clone
 password through an ephemeral file descriptor rather than stored in another
 environment file.
-On Kvant, the supported calculation profile gives PostgreSQL 16 CPUs and a
+On the compute host, the supported calculation profile gives PostgreSQL 16 CPUs and a
 an enlarged shared-memory mount, and sets `SPATIAL_CATALOG_PARALLEL_WORKERS=12` for
 large catalog queries. Keep the application default at zero on hosts that have
 not explicitly enlarged the database container's `/dev/shm`.
@@ -145,17 +145,17 @@ projection, hierarchy, and layout.
 
 Keep the encrypted source and incoming exports until clone verification and the
 calculation rehearsal both succeed. Keep the latest verified clone through the
-Almaz cutover rollback window. Then remove artifacts independently:
+production-server cutover rollback window. Then remove artifacts independently:
 
 ```bash
 /opt/clustr/scripts/clone/export-to-kvant.sh \
   /etc/clustr/clustr-clone.env --cleanup-source "$clone_id" "--confirm-${clone_id}"
 
 /opt/clustr/scripts/clone/remove-incoming-export.sh \
-  /mnt/data2/clustr-exports "$clone_id" "--confirm-${clone_id}"
+  $DATA_ROOT/clustr-exports "$clone_id" "--confirm-${clone_id}"
 
 /opt/clustr/scripts/clone/remove-clone.sh \
-  /mnt/data2/clustr-clones "$clone_id" "--confirm-${clone_id}"
+  $DATA_ROOT/clustr-clones "$clone_id" "--confirm-${clone_id}"
 ```
 
 There is no automatic retention deletion. This is deliberate: clone identities
@@ -165,11 +165,11 @@ which revision and backup window they support.
 ## Security and recovery notes
 
 - SSH encrypts transport; GPG encrypts the archive at rest on both hosts.
-- Only Kvant stores the private key. Almaz receives an ephemeral public keyring.
+- Only the compute host stores the private key. The production server receives an ephemeral public keyring.
 - Database passwords never enter the export manifest, command line, or transfer.
 - Clone PostgreSQL binds only to `127.0.0.1` and uses a generated clone-only
   credential.
-- SHA-256 and GPG's protected ciphertext detect corruption; only Kvant's private
+- SHA-256 and GPG's protected ciphertext detect corruption; only the compute host's private
   key can decrypt the recipient-bound archive.
 - This logical clone excludes cluster roles/ACLs and is not a substitute for the
-  independent production backup required before Almaz migration or cutover.
+  independent production backup required before production-server migration or cutover.

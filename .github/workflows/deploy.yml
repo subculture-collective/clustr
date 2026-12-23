@@ -1,9 +1,9 @@
 name: Deploy
 run-name: Deploy ${{ github.sha }}
 
-# Deploys main to Almaz. The job joins the tailnet as tag:github-ci (Tailscale
+# Deploys main to the production server. The job joins the tailnet as tag:github-ci (Tailscale
 # OAuth client in the TS_OAUTH_* secrets), then uses this repository's deploy
-# key, which Almaz accepts only from tailnet addresses and only for the
+# key, which the server accepts only from tailnet addresses and only for the
 # clustr fleet-deploy receiver.
 'on':
   push:
@@ -45,8 +45,8 @@ jobs:
           args: --accept-dns=false
       - name: Stop accepting subnet routes
         # The Tailscale action always passes --accept-routes, and tailscale up refuses a second
-        # --accept-routes flag, so it is turned off after the join. Accepting Almaz's 10.0.0.0/24
-        # captured hosted runners' DNS server (10.0.0.2), so container builds and runs lost DNS
+        # --accept-routes flag, so it is turned off after the join. Accepting the private subnet
+        # captured hosted runners' DNS server, so container builds and runs lost DNS
         # (2026-12-01 to 12-04). Deploys reach hosts by tailnet address. The action's retry loop
         # exits 0 even when every join fails, so this step also fails unless the node is running.
         shell: bash
@@ -84,7 +84,7 @@ jobs:
           d="$RUNNER_TEMP/deploy"
           ssh_args=(-F /dev/null -i "$d/key" -o ControlPath=none -o ControlMaster=no -o BatchMode=yes -o IdentitiesOnly=yes
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=15 "$TARGET")
-          # The receiver deploys only Gitea's current main. Kvant copies GitHub
+          # The receiver deploys only Gitea's current main. A mirror job copies GitHub
           # to Gitea every minute, so wait while the revision has not arrived.
           for attempt in $(seq 1 20); do
             # shellcheck disable=SC2029

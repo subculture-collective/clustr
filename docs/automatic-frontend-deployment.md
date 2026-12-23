@@ -1,6 +1,6 @@
 # Automatic frontend deployment
 
-Native Gitea main CI deploys the frontend to Almaz after the existing backend,
+Native Gitea main CI deploys the frontend to the production server after the existing backend,
 frontend, browser, image-build and secret-scanning jobs pass. The deployment job
 builds its exact main revision, validates nginx with isolated syntax-only host
 mappings, and scans that actual image with the same Trivy severity policy as the
@@ -13,7 +13,7 @@ publication pointers keep their existing release procedures, including the
 [Affinity World and Catalog v2 gates](runbooks/affinity-catalog-v2.md). It does
 not enable Catalog or perform a coordinated v2 promotion.
 
-An app-specific restricted key uses the private fleet-deploy receiver on Almaz.
+An app-specific restricted key uses the private fleet-deploy receiver on the production server.
 The operator-owned frontend baseline retains its existing `projects` network,
 restart policy, logging, environment overrides and nginx routing. No API env file
 is read during frontend activation. The receiver refuses stale main revisions or
